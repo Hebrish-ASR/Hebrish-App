@@ -2,7 +2,8 @@
 
 The Dictate and Transcription tabs' mic boxes offer System default, Preferred order, then each
 connected mic by its alias. The card lists every mic the app has seen, in the preferred order,
-with an alias, a type and whether it is connected now."""
+with an alias, a type and whether it is connected now; "Make default" puts one first and turns
+Preferred order on, "Block" keeps one from ever being picked (hebrish.mics, 2026-11-28)."""
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFrame, QHBoxLayout, QHeaderView,
@@ -24,7 +25,7 @@ def fill_combo(combo: QComboBox, cfg, setting: str) -> list[mics.Mic]:
     combo.addItem("System default", "")
     combo.addItem("Preferred order (Settings → Microphones)", mics.PREFERRED)
     for m in found:
-        if m.device:
+        if m.device and not (known.get(m.key, {}).get("blocked") and m.device != cur):
             combo.addItem(mics.name(known.get(m.key, {"label": m.label})), m.device)
     if cur and combo.findData(cur) < 0:
         combo.addItem(f"{cur} (not found)", cur)
@@ -43,6 +44,9 @@ def in_use(cfg, setting: str = "audio_device") -> str:
     if dev:
         known = next((e for e in cfg["mics"].values() if e.get("device") == dev), None)
         return mics.name(known) if known else dev
+    dev, name = mics.resolve(cfg, setting)
+    if dev:
+        return f"{name} (the system default is blocked)"
     real = audio.default_input_name()
     return f"{real} (system default)" if real else "System default"
 
@@ -91,6 +95,9 @@ class MicsCard(QFrame):
         row.addWidget(self.status, 1)
         for text, tip, slot in (("↑", "Use this one earlier", lambda: self._move(-1)),
                                 ("↓", "Use this one later", lambda: self._move(1)),
+                                ("Make default", "Use this one first whenever it is connected", self._make_default),
+                                ("Block", "Never use this one, even as the system default (click again to unblock)",
+                                 self._toggle_block),
                                 ("Forget", "Remove it from the list (it comes back when next seen)", self._forget),
                                 ("Rescan", "Look for microphones again", self.refresh)):
             b = QPushButton(text)
@@ -137,7 +144,8 @@ class MicsCard(QFrame):
             det.setToolTip(f"{e.get('label', '')}\nKey {key}" + (f"\nSerial {e['serial']}" if e.get("serial") else ""))
             det.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
             t.setItem(i, 3, det)
-            st = QTableWidgetItem("Connected" if key in here else f"Last seen {e.get('last_seen', '?')}")
+            st = QTableWidgetItem(("Blocked · " if e.get("blocked") else "")
+                                  + ("Connected" if key in here else f"Last seen {e.get('last_seen', '?')}"))
             st.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable)
             t.setItem(i, 4, st)
         self._filling = False
@@ -194,7 +202,7 @@ class MicsCard(QFrame):
             self.status.setText("Select a microphone first.")
             return
         key = self._keys()[i]
-        if self.table.item(i, 4).text() == "Connected":
+        if self.table.item(i, 4).text().endswith("Connected"):
             self.status.setText("Unplug it first: a connected mic comes straight back.")
             return
         known = self.cfg["mics"]
@@ -203,3 +211,29 @@ class MicsCard(QFrame):
         self.cfg.set("mic_order", [k for k in self.cfg["mic_order"] if k != key])
         self.refresh()
         self.changed()
+
+    def _selected_key(self) -> str:
+        i = self._row()
+        if i < 0:
+            self.status.setText("Select a microphone first.")
+            return ""
+        return self._keys()[i]
+
+    def _make_default(self):
+        key = self._selected_key()
+        if key:
+            mics.set_default(self.cfg, key)
+            self.sync()
+            self.refresh()
+            self.table.selectRow(0)
+            self.changed()
+
+    def _toggle_block(self):
+        key = self._selected_key()
+        if key:
+            i = self._row()
+            mics.set_blocked(self.cfg, key, not mics.blocked(self.cfg["mics"], key))
+            self.sync()
+            self.refresh()
+            self.table.selectRow(i)
+            self.changed()

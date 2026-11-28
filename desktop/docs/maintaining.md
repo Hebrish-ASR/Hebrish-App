@@ -1094,6 +1094,23 @@ R-2026-10-25-2. `hebrish/mics.py` holds the logic, `hebrish/ui/mics.py` the UI.
   (`fill_combo`) list System default, Preferred order, then connected mics by alias.
 - Measured 2026-10-25 on the maintainer's laptop: both inputs (internal mic, Jabra EVOLVE 30 II)
   found with ids and opened by their stored device name.
+- **Tray menu, block list, default mic (B-111, 2026-11-28, unreleased).** Daniel: changing the mic
+  should be easier, from the tray, with a mic the user can block and a default they prefer.
+  Tray → *Microphone* (`Controller._build_mic_menu`, rebuilt on `aboutToShow` so a mic plugged in
+  since shows): radio items System default, *Preferred order: <mic it would use now>*, each
+  connected unblocked mic (pins `audio_device` to its device, as the Dictate box does); submenus
+  *Default microphone* and *Block* over every known mic; *Manage microphones…* opens Settings.
+  `mics` entries get `blocked: true` (`mics.set_blocked`). A blocked mic: never picked by
+  `mics.pick`; left out of the mic boxes (`fill_combo`) and the tray list unless it is the current
+  pin; if a setting pins it, blocking moves that setting to Preferred order. If the **system
+  default** is a blocked mic, `resolve` opens the first unblocked connected mic in the order
+  instead (`mics.default_key`: `pactl get-default-source` matched to `Mic.source`; elsewhere
+  PortAudio's default input name matched to `Mic.device`); with no blocks at all, System default
+  skips the device scan, as before. *Default* is the first in `mic_order`: `mics.set_default`
+  moves it there, unblocks it and sets `audio_device` to Preferred order, so a default that is
+  unplugged falls through to the next. The Settings card has *Make default* and *Block* (toggle)
+  buttons and shows `Blocked · ` in Status. Tests: `tests/test_mics.py` (block, default, system
+  default on a blocked mic, card, tray menu off-screen). Not yet run in a live session or on Windows.
 
 ## Enter guard (B-50, 1.007, 2026-10-27)
 

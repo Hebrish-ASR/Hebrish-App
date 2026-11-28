@@ -2012,6 +2012,7 @@ class Controller(QObject):
         m.addAction("Models…", lambda: self.win.open_settings("model"))
         m.addAction("Settings…", lambda: self.win.open_settings("settings"))
         self._build_output_menu(m.addMenu("Output"))
+        self._build_mic_menu(m.addMenu("Microphone"))
         self._build_model_menu(m.addMenu("Active model"))
         self.act_vad = m.addAction("Voice detection")
         self.act_vad.setCheckable(True)
@@ -2041,6 +2042,89 @@ class Controller(QObject):
         self.tray.activated.connect(self._tray_click)
         self.tray.show()
         self._update_tray()
+
+    def _build_mic_menu(self, menu):
+        """Dictation's mic (2026-11-28, Daniel: a mic selector in the tray, plus blocking a mic and
+        setting a default one). Rebuilt each time it opens, so a mic plugged in since shows up:
+        System default, Preferred order (naming the mic it would use), each connected unblocked
+        mic, then "Default microphone" and "Block" over every known mic. Same config as the
+        Dictate tab's mic box and Settings → Microphones (hebrish.mics)."""
+        subs = []                                 # last build's submenus: clear() leaves them as children
+
+        def build():
+            menu.clear()
+            while subs:
+                subs.pop().deleteLater()
+            try:
+                found = mics.list_mics()
+            except Exception as e:               # PortAudio gone: say so rather than an empty menu
+                menu.addAction(f"Microphones unavailable: {e}").setEnabled(False)
+                return
+            known = self.cfg["mics"]
+            if mics.remember(known, found):
+                self.cfg.set("mics", known)
+            cur, order = self.cfg["audio_device"], mics.ordered(known, self.cfg["mic_order"])
+            group = QActionGroup(menu)
+            group.setExclusive(True)
+
+            def choice(text, value):
+                a = menu.addAction(text)
+                a.setCheckable(True)
+                a.setChecked(cur == value)
+                a.triggered.connect(lambda _on, v=value: self.set_mic(v))
+                group.addAction(a)
+            first = mics.pick(order, found, known)
+            choice("System default", "")
+            choice("Preferred order" + (f": {mics.name(known[first.key])}" if first else ""), mics.PREFERRED)
+            menu.addSeparator()
+            for m in found:
+                if m.device and not mics.blocked(known, m.key):
+                    choice(mics.name(known.get(m.key, {"label": m.label})), m.device)
+            menu.addSeparator()
+            dflt, blk = QMenu("Default microphone", menu), QMenu("Block", menu)
+            subs.extend((dflt, blk))
+            menu.addMenu(dflt)
+            menu.addMenu(blk)
+            here = {m.key for m in found}
+            for i, key in enumerate(order):
+                label = mics.name(known[key]) + ("" if key in here else " (not connected)")
+                if not mics.blocked(known, key):
+                    a = dflt.addAction(label)
+                    a.setCheckable(True)
+                    a.setChecked(i == 0 and cur == mics.PREFERRED)
+                    a.triggered.connect(lambda _on, k=key: self.set_default_mic(k))
+                b = blk.addAction(label)
+                b.setCheckable(True)
+                b.setChecked(mics.blocked(known, key))
+                b.triggered.connect(lambda on, k=key: self.block_mic(k, on))
+            dflt.setEnabled(not dflt.isEmpty())
+            blk.setEnabled(not blk.isEmpty())
+            menu.addAction("Manage microphones…", lambda: self.win.open_settings("settings"))
+        menu.aboutToShow.connect(build)
+        menu.addAction("…")                      # a submenu with no items never emits aboutToShow on some styles
+
+    def _mics_changed(self, restart_test: bool):
+        self.win.mics_changed()                  # both mic boxes and the "In use" line
+        if hasattr(self.win, "mics_card"):
+            self.win.mics_card.sync()
+            self.win.mics_card.refresh()
+        if restart_test and self.monitor.active:   # Test mic follows, as in the tab
+            self.stop_monitor()
+            self.win._on_test(True)
+
+    def set_mic(self, value: str):
+        """Tray Microphone menu: "" (system default), PREFERRED, or a device name."""
+        if self.cfg["audio_device"] != value:
+            self.cfg.set("audio_device", value)
+            self._mics_changed(True)
+
+    def set_default_mic(self, key: str):
+        mics.set_default(self.cfg, key)
+        self._mics_changed(True)
+
+    def block_mic(self, key: str, on: bool):
+        mics.set_blocked(self.cfg, key, on)
+        self._mics_changed(True)
 
     def _build_model_menu(self, menu):
         """Sabich or Shakshuka, one tick. Re-read each time the menu opens, so a switch or a

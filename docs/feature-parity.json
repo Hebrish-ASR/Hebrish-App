@@ -250,6 +250,27 @@
       "notes": "R-2026-10-25-2. Linux keys mics by bus, vendor/product id and serial (pactl); Windows by device name, so no ids and a renamed device is a new mic."
     },
     {
+      "id": "mic-block-default",
+      "group": "capture-and-triggers",
+      "name": "Mic in the tray menu, block a mic, set a default mic",
+      "android": {
+        "status": "missing"
+      },
+      "ubuntu": {
+        "status": "present",
+        "since": "unreleased",
+        "evidence": "desktop/hebrish/ui/app.py _build_mic_menu; desktop/hebrish/mics.py set_blocked, set_default",
+        "verified": false
+      },
+      "windows": {
+        "status": "partial",
+        "since": "unreleased",
+        "evidence": "desktop/hebrish/mics.py default_key (PortAudio default input name)",
+        "verified": false
+      },
+      "notes": "B-111 (desktop), B-112 (Android). A blocked system default falls through to the first unblocked mic in the order."
+    },
+    {
       "id": "level-meter",
       "group": "capture-and-triggers",
       "name": "Level meter",

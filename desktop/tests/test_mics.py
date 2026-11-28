@@ -121,3 +121,107 @@ def test_settings_card_orders_names_and_switches(monkeypatch):
     card.table.selectRow(0)
     card._forget()                                                 # connected: stays
     assert found[1].key in cfg["mics"]
+
+
+def test_blocked_mics_are_skipped_and_default_moves_first(monkeypatch):
+    # 2026-11-28 (Daniel): block a mic, set a default one
+    found = mics._from_sources([JABRA, LAPTOP], NAMES)
+    jabra, laptop = found[0].key, found[1].key
+    monkeypatch.setattr(mics, "list_mics", lambda: found)
+    cfg = Cfg(audio_device=mics.PREFERRED, tm_audio_device="", mics={}, mic_order=[jabra, laptop])
+    assert mics.resolve(cfg)[0] == JABRA["name"]
+    mics.set_blocked(cfg, jabra, True)
+    assert mics.resolve(cfg)[0] == LAPTOP["name"]                  # blocked: skipped in the order
+    # system default on a blocked mic: the first unblocked connected one is used instead
+    cfg["audio_device"] = ""
+    monkeypatch.setattr(mics, "_default_source", lambda: JABRA["name"])
+    assert mics.resolve(cfg)[0] == LAPTOP["name"]
+    monkeypatch.setattr(mics, "_default_source", lambda: LAPTOP["name"])
+    assert mics.resolve(cfg) == ("", "")
+    # blocking the mic a setting names moves that setting to Preferred order
+    cfg["tm_audio_device"] = LAPTOP["name"]
+    mics.set_blocked(cfg, laptop, True)
+    assert cfg["tm_audio_device"] == mics.PREFERRED
+    mics.set_default(cfg, jabra)                                   # default: unblocked, first, Preferred on
+    assert not mics.blocked(cfg["mics"], jabra) and cfg["mic_order"][0] == jabra
+    assert cfg["audio_device"] == mics.PREFERRED
+    mics.set_blocked(cfg, laptop, False)
+    assert "blocked" not in cfg["mics"][laptop]
+
+
+def test_no_blocks_no_scan_for_system_default(monkeypatch):
+    monkeypatch.setattr(mics, "list_mics", lambda: pytest.fail("scanned"))
+    assert mics.resolve(Cfg(audio_device="", mics={"k": {}}, mic_order=[])) == ("", "")
+
+
+def test_settings_card_block_and_default(monkeypatch):
+    pytest.importorskip("PySide6")
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QComboBox
+    QApplication.instance() or QApplication([])
+    from hebrish.ui.mics import MicsCard, fill_combo
+    found = mics._from_sources([JABRA, LAPTOP], NAMES)
+    monkeypatch.setattr(mics, "list_mics", lambda: found)
+    cfg = Cfg(audio_device="", tm_audio_device="", mics={}, mic_order=[])
+    card = MicsCard(cfg)
+    card.table.selectRow(0)
+    card._toggle_block()
+    assert cfg["mics"][found[0].key]["blocked"] and card.table.item(0, 4).text() == "Blocked · Connected"
+    box = QComboBox()
+    fill_combo(box, cfg, "audio_device")
+    assert box.findData(JABRA["name"]) < 0 and box.findData(LAPTOP["name"]) >= 0
+    card.table.selectRow(1)
+    card._make_default()
+    assert cfg["mic_order"][0] == found[1].key and cfg["audio_device"] == mics.PREFERRED
+    assert card.use.isChecked()
+
+
+def test_tray_microphone_menu(monkeypatch):
+    # 2026-11-28 (Daniel): pick, default and block a mic from the tray menu
+    pytest.importorskip("PySide6")
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QMenu
+    QApplication.instance() or QApplication([])
+    from hebrish.ui.app import Controller
+    found = mics._from_sources([JABRA, LAPTOP], NAMES)
+    monkeypatch.setattr(mics, "list_mics", lambda: found)
+
+    class Win:
+        refills = 0
+
+        def mics_changed(self):
+            Win.refills += 1
+
+    class Monitor:
+        active = False
+
+    class Ctl:
+        _build_mic_menu = Controller._build_mic_menu
+        _mics_changed = Controller._mics_changed
+        set_mic = Controller.set_mic
+        set_default_mic = Controller.set_default_mic
+        block_mic = Controller.block_mic
+
+        def __init__(self):
+            self.cfg = Cfg(audio_device="", tm_audio_device="", mics={}, mic_order=[])
+            self.win, self.monitor = Win(), Monitor()
+
+    ctl = Ctl()
+    menu = ctl.menu = QMenu()
+    ctl._build_mic_menu(menu)
+    menu.aboutToShow.emit()
+    acts = {a.text(): a for a in menu.actions()}
+    assert acts["System default"].isChecked()
+    acts["Laptop internal mic"].trigger()
+    assert ctl.cfg["audio_device"] == LAPTOP["name"] and Win.refills == 1
+    menu.aboutToShow.emit()
+    block = {a.text(): a for a in menu.actions()}["Block"].menu()
+    next(a for a in block.actions() if a.text() == "Laptop internal mic").trigger()
+    assert ctl.cfg["mics"][found[1].key]["blocked"] and ctl.cfg["audio_device"] == mics.PREFERRED
+    menu.aboutToShow.emit()
+    texts = [a.text() for a in menu.actions()]
+    assert "Laptop internal mic" not in texts and "Preferred order: Jabra EVOLVE 30 II Mono" in texts
+    dflt = {a.text(): a for a in menu.actions()}["Default microphone"].menu()
+    assert [a.text() for a in dflt.actions()] == ["Jabra EVOLVE 30 II Mono"]
+    dflt.actions()[0].trigger()
+    assert ctl.cfg["mic_order"][0] == found[0].key

@@ -12,7 +12,14 @@ serial and bus; the key is `<bus>:<vendor>:<product>:<serial>` (Bluetooth: `blue
 so a mic keeps its key across USB ports and card profiles. PortAudio opens it by the source name,
 which its PulseAudio host API lists as a device; without that host API, by the ALSA card
 (`(hw:<card>,<device>)`). Elsewhere (Windows, or no pactl), the key is `name:<device name>`: no
-ids, and a renamed device counts as a new mic."""
+ids, and a renamed device counts as a new mic.
+
+Blocked mics (2026-11-28, Daniel: "the ability for the user to blacklist a microphone and set their
+default preferred microphone"): an entry with `blocked: true` is never picked by Preferred order,
+is left out of the mic boxes and the tray menu, and when the system default is a blocked mic the take
+uses the first unblocked connected mic in `mic_order` instead. A mic chosen by name is still
+opened (blocking the chosen one switches the setting to Preferred order). The default mic is the
+first in `mic_order`: "Make default" moves it there and turns Preferred order on."""
 
 import json
 import shutil
@@ -45,6 +52,7 @@ class Mic:
     serial: str = ""
     bus: str = ""           # usb | pci | bluetooth | ...
     type_guess: str = ""    # a TYPES key, from the bus and form factor
+    source: str = ""        # the sound server's source name (Linux), to match the system default
 
 
 def _hex(v) -> str:
@@ -103,7 +111,7 @@ def _from_sources(sources: list[dict], names: list[str]) -> list[Mic]:
             hw = f"(hw:{p['alsa.card']},{p.get('alsa.device', 0)})"
             device = next((n for n in names if hw in n), "")
         mics.append(Mic(key, device, s.get("description") or p.get("device.product.name") or name,
-                        vid, pid, serial, bus, _guess(p)))
+                        vid, pid, serial, bus, _guess(p), name))
     return mics
 
 
@@ -162,10 +170,62 @@ def ordered(known: dict, order: list[str]) -> list[str]:
     return head + [k for k in known if k not in head]
 
 
-def pick(order: list[str], mics: list[Mic]) -> Mic | None:
-    """The first mic in order that is connected and can be opened."""
-    here = {m.key: m for m in mics if m.device}
+def blocked(known: dict, key: str) -> bool:
+    return bool(known.get(key, {}).get("blocked"))
+
+
+def pick(order: list[str], mics: list[Mic], known: dict | None = None) -> Mic | None:
+    """The first mic in order that is connected, can be opened and isn't blocked in `known`."""
+    here = {m.key: m for m in mics if m.device and not blocked(known or {}, m.key)}
     return next((here[k] for k in order if k in here), None)
+
+
+def _default_source() -> str:
+    if not (sys.platform.startswith("linux") and shutil.which("pactl")):
+        return ""
+    try:
+        return subprocess.run(["pactl", "get-default-source"], capture_output=True, text=True,
+                              timeout=2).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def default_key(found: list[Mic]) -> str:
+    """The key of the mic the system default opens now, "" if it can't be told."""
+    src = _default_source()
+    if src:
+        return next((m.key for m in found if m.source == src), "")
+    try:
+        dev = sd.query_devices(kind="input")["name"]
+    except Exception:
+        return ""
+    return next((m.key for m in found if m.device == dev), "")
+
+
+def set_default(cfg, key: str):
+    """Make `key` the default mic: first in the order, unblocked, Preferred order on."""
+    known = cfg["mics"]
+    if known.get(key, {}).pop("blocked", None) is not None:
+        cfg.set("mics", known)
+    cfg.set("mic_order", [key] + [k for k in ordered(known, cfg["mic_order"]) if k != key])
+    cfg.set("audio_device", PREFERRED)
+
+
+def set_blocked(cfg, key: str, on: bool):
+    """Block or unblock a known mic. Blocking the mic a setting names switches that setting to
+    Preferred order, so the block takes effect."""
+    known = cfg["mics"]
+    if key not in known:
+        return
+    if on:
+        known[key]["blocked"] = True
+    else:
+        known[key].pop("blocked", None)
+    cfg.set("mics", known)
+    dev = known[key].get("device")
+    for setting in ("audio_device", "tm_audio_device"):
+        if on and dev and cfg.get(setting) == dev:
+            cfg.set(setting, PREFERRED)
 
 
 def name(entry: dict) -> str:
@@ -175,13 +235,18 @@ def name(entry: dict) -> str:
 
 def resolve(cfg, setting: str = "audio_device") -> tuple[str, str]:
     """(device to open, how to name it) for a mic setting: "" (system default), PREFERRED, or a
-    device name. PREFERRED also records the mics it sees in cfg["mics"]."""
+    device name. PREFERRED also records the mics it sees in cfg["mics"]. With "" and a blocked
+    mic as the system default, the first unblocked connected mic in the order is used."""
     dev = cfg[setting]
-    if dev != PREFERRED:
+    known = cfg.get("mics", {})
+    if dev and dev != PREFERRED:
         return dev, dev
-    mics = list_mics()
-    known = cfg["mics"]
-    if remember(known, mics):
+    if not dev and not any(e.get("blocked") for e in known.values()):
+        return "", ""                    # no blocks: nothing to check, no device scan per take
+    found = list_mics()
+    if remember(known, found):
         cfg.set("mics", known)
-    m = pick(ordered(known, cfg["mic_order"]), mics)
+    if not dev and not blocked(known, default_key(found)):
+        return "", ""
+    m = pick(ordered(known, cfg["mic_order"]), found, known)
     return (m.device, name(known[m.key])) if m else ("", "")
