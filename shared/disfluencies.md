@@ -29,11 +29,16 @@ matching, case-insensitively:
 | `h+m+` | hm, hmm, hmmm |
 | `m{2,}`, not after a number and a space | mm, mmm (added 2026-11-29: a sentence-starting "Mm." reached the text; "3.5 mm" stays) |
 
-Kept on purpose: *ah* and *oh* (interjections with meaning), *mhm*, *mm-hmm*, *uh-huh*
+Kept on purpose: *ah* and *oh* (interjections with meaning; but see rule 1b), *mhm*, *mm-hmm*, *uh-huh*
 (agreement), *mm* after a number (millimetres, `3.5 mm`; `5mm` is one word anyway), *err* (a verb), *like*, *you know* and *I mean*. Repeated
 words were left to the models until 1.007; they are now rules 5-7 below. A filler written in capitals of two or more letters
 is kept (`ER`, the emergency room; `UM`): the models write a filler in lower case or with only its
 first letter capitalised.
+
+**1b. Mid-sentence *ah* (2026-11-29).** A lower-case `ah` between two words with no mark on either
+side is a hesitation and goes with the space before it: `Landlord ah wouldn't fix it` → `Landlord
+wouldn't fix it`. `Ah, so ...`, `Ah yeah` and any *ah* next to a mark stay (74 sentence-opening ones
+in Daniel's history were meant).
 
 ## How it is removed
 
@@ -77,6 +82,29 @@ word starts in lower case (the model didn't start a new sentence). Case is ignor
    Before a lower-case word or a digit: a space (`go… next` → `go next`). Before `.?!,;:`: removed.
    Before a capital or at the end of the piece: a full stop (`next... That one` → `next. That one`;
    `And then...` → `And then.`).
+
+## Phantom phrases (rule 9, 2026-11-29)
+
+Run first, before the fillers. Phrases the models invent from silence or a breath, found in Daniel's
+desktop history (12,513 dictations, 2026-10-20 to 2026-11-29) and never meant:
+
+- **`My mother's mother`** as a sentence of its own, anywhere in a piece: capitalised `My`, at the
+  start of the piece or after `.?!` and a space, followed by an optional mark and then the end or a
+  capitalised word. Repeated runs all go. 20 takes, every Sabich-Rolling version v3.3 to v5.8
+  (2026-11-10 to 2026-11-26), mostly opening the take. Kept: `my mother's mother` in lower case and
+  `My mother's mother could ...` (a lower-case word follows).
+- **`I'm sorry.`** opening a take (only the first piece, `before` empty), with a full stop, followed
+  by the end or a capitalised word. 23 takes (7 alone, 16 opening a request). Kept: `I'm sorry,`
+  and an `I'm sorry.` later in a take.
+
+Replaying the whole history through rules 9 and 1b changed 44 dictations, all of them hallucinations
+or hesitations (checked by reading each, 2026-11-29). This is a backstop: the lasting fix is at the
+source (skill `hallucination-audit`, training data). Transcription Mode chunks have no `before`, so
+each chunk is treated as a take start for `I'm sorry.` (I: rare in files).
+
+Not gated, looked at on 2026-11-29: a dangling `a.` before a new sentence (26, "give me a. I have",
+ambiguous); `oh` mid-sentence (quoted thought, meant); spaces before `,?.` at seams (656, all before
+2026-11-10: fixed by the seam rules of 1.018, none since).
 
 Known limits: deliberate repeats not on the list are cut ("Thank you, thank you" → "Thank you");
 a repeat across a seam where the earlier piece already ended a run can't take back what was

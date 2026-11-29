@@ -14,9 +14,32 @@ _CAP = "\x00"                 # marks "capitalise the next letter" while the tex
 
 
 def chop(text: str, before: str = "") -> str:
-    """`text` without its fillers (rules 1-4 of disfluencies.md), repeated words and phrases
-    (rules 5-7) and ellipses (rule 8). `before`: the take's text already out, for a repeat across the seam."""
-    return _ellipses(_phrases(_repeats(_fillers(text), before)))
+    """`text` without its phantom phrases (rule 9 of disfluencies.md), fillers (rules 1-4, 1b),
+    repeated words and phrases (rules 5-7) and ellipses (rule 8). `before`: the take's text
+    already out, for a repeat across the seam ("" = this is the take's first piece)."""
+    return _ellipses(_phrases(_repeats(_fillers(_phantoms(text, before)), before)))
+
+
+# Rule 9 (1.049, 2026-11-29): phrases the models invent from silence or breath, never what Daniel
+# said. Each only as a sentence of its own: capitalised, then a mark, the end, or a capitalised word.
+_MOTHER = re.compile(r"(^[ \t]*|[.!?][ \t]+)My mother['’]?s mother[.!?,]?(?:[ \t]+(?=[A-Z])|[ \t]*$)")
+_SORRY = re.compile(r"^([ \t]*)I['’]m sorry\.(?:[ \t]+(?=[A-Z])|[ \t]*$)")    # only opening a take
+# Rule 1b: a lower-case "ah" between two words, no mark on either side ("Landlord ah wouldn't").
+_AH = re.compile(r"(?<=[^\W\d_])[ \t]ah(?=[ \t][^\W\d_])")
+
+
+def _phantoms(text: str, before: str = "") -> str:
+    out = text
+    while (new := _MOTHER.sub(lambda m: m.group(1), out)) != out:
+        out = new
+    if not before.strip():
+        out = _SORRY.sub(lambda m: m.group(1), out)
+    out = _AH.sub("", out)
+    if out is text or out == text:
+        return text
+    if not text[-1:].isspace():
+        out = out.rstrip()
+    return out if re.search(r"[^\W_]", out) else ""
 
 
 def _fillers(text: str) -> str:
