@@ -63,14 +63,14 @@ class Tape(
         private fun dataBytes(f: File) = ((f.length() - HEADER).coerceAtLeast(0) / 2 * 2).toInt()
 
         /**
-         * Reads [f] in 100 ms chunks and cuts it the way a live take is cut ([Recorder.Segmenting]:
-         * at a pause after 8 s, hard at 28 s), handing each segment to [onSegment] and returning
-         * the rest. Memory stays at one segment; [onSegment] may block to throttle the reading.
+         * Reads [f] in 100 ms chunks and cuts it into pieces of about a minute ([Recorder.FilePieces]: at a pause
+         * after 60 s, forced at 75 s; desktop split_points, 1.040), handing each piece to [onSegment] and returning
+         * the rest. Memory stays at one piece; [onSegment] may block to throttle the reading.
          * Stops early (returning nothing) when [cancelled] says so.
          */
         fun segments(f: File, cancelled: () -> Boolean, onSegment: (FloatArray) -> Unit): FloatArray {
             recover(f)
-            val cut = Cutter(onSegment)
+            val cut = Cutter(dataBytes(f) / 2, onSegment)
             f.inputStream().buffered(1 shl 16).use { input ->
                 input.skip(HEADER.toLong())
                 val bytes = ByteArray(RATE / 10 * 2)
@@ -88,57 +88,37 @@ class Tape(
         }
     }
 
-    /** Recorder.segment's cutting, for audio read back from a file. Tuning stays in [Recorder.Segmenting]. */
-    private class Cutter(private val onSegment: (FloatArray) -> Unit) {
-        private var chunks = ArrayList<ShortArray>()
-        private var chunkRms = ArrayList<Float>()
-        private var segmentSamples = 0
-        private var silentSamples = 0
-        private var noiseFloor = 0.01f
+    /**
+     * The desktop's split_points over a file read in chunks ([Recorder.FilePieces] holds the rule): the piece is
+     * judged at 60 s, then every 0.5 s until it is cut, and only while more than 75 s of the file is left from its
+     * start, as desktop does. [total] is the file's length in samples. Up to 1.039 this cut like a live take
+     * ([Recorder.Segmenting], 8 to 28 s).
+     */
+    private class Cutter(private val total: Int, private val onSegment: (FloatArray) -> Unit) {
+        private val p = Recorder.FilePieces
+        private var buf = FloatArray(((p.MAX_SECONDS + 1) * RATE).toInt())
+        private var len = 0
+        private var start = 0                   // file position of buf[0], in samples
+        private val first = (p.SECONDS * RATE).toInt()
+        private val step = (p.STEP_SECONDS * RATE).toInt()
+        private val most = (p.MAX_SECONDS * RATE).toInt()
+        private var window = first              // the piece is judged on buf[0, window), as desktop's x[start:end]
 
         fun push(chunk: ShortArray) {
-            var sum = 0.0
-            for (s in chunk) sum += s.toDouble() * s
-            val rms = (kotlin.math.sqrt(sum / chunk.size) / 32768).toFloat()
-            chunks.add(chunk)
-            chunkRms.add(rms)
-            segmentSamples += chunk.size
-            noiseFloor = if (rms < noiseFloor) (noiseFloor + rms) / 2 else noiseFloor * 0.998f + rms * 0.002f
-            silentSamples = if (rms < maxOf(0.004f, noiseFloor * 3)) silentSamples + chunk.size else 0
-            val s = Recorder.Segmenting
-            when {
-                segmentSamples >= RATE * s.MIN_SECONDS && silentSamples >= RATE * s.PAUSE_SECONDS -> cut(chunks.size)
-                segmentSamples >= RATE * s.MAX_SECONDS -> {
-                    var back = 0
-                    var at = chunks.size
-                    var best = Float.MAX_VALUE
-                    for (i in chunks.indices.reversed()) {
-                        back += chunks[i].size
-                        if (back > RATE * s.LOOKBACK_SECONDS) break
-                        if (chunkRms[i] < best) { best = chunkRms[i]; at = i + 1 }
-                    }
-                    cut(at)
-                }
+            if (len + chunk.size > buf.size) buf = buf.copyOf(len + chunk.size)
+            for (v in chunk) buf[len++] = v / 32768f
+            while (total - start > most && len >= window) {
+                val at = p.cut(buf, window)
+                if (at == null) { window += step; continue }
+                onSegment(buf.copyOfRange(0, at))
+                System.arraycopy(buf, at, buf, 0, len - at)
+                len -= at
+                start += at
+                window = first
             }
         }
 
-        private fun cut(k: Int) {
-            val out = floats(chunks.subList(0, k))
-            chunks = ArrayList(chunks.subList(k, chunks.size))
-            chunkRms = ArrayList(chunkRms.subList(k, chunkRms.size))
-            segmentSamples = chunks.sumOf { it.size }
-            silentSamples = 0
-            onSegment(out)
-        }
-
-        fun rest(): FloatArray = floats(chunks)
-
-        private fun floats(cs: List<ShortArray>): FloatArray {
-            val out = FloatArray(cs.sumOf { it.size })
-            var i = 0
-            for (c in cs) for (v in c) out[i++] = v / 32768f
-            return out
-        }
+        fun rest(): FloatArray = buf.copyOfRange(0, len)
     }
 
     @Volatile var gainDb = 0f

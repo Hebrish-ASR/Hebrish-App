@@ -1284,14 +1284,42 @@ R-2026-10-24-5, B-41a (parity with desktop B-41), D-2026-10-24-06. Home → **Tr
   kept). A mic that disappears (read < 0) pauses with a message instead of ending the take.
 - **Play:** the microphone foreground service has to be declared in the Play Console (App content →
   Foreground service permissions) before a Play release carrying B-42a.
-- **Transcribe:** `Tape.segments` reads the file back in 100 ms chunks and cuts it with the live
-  take's rules (`Recorder.Segmenting`, copied as `Tape.Cutter` rather than refactoring the
-  keyboard's `Recorder`), feeding `TakeDecoder` (seams, held stops, dictionary, disfluency chop as
+- **Transcribe:** `Tape.segments` reads the file back in 100 ms chunks and cuts it into pieces of
+  about 60 s (`Recorder.FilePieces`, since 1.040; up to 1.039 the live take's rules, `Recorder.Segmenting`,
+  8 to 28 s: see "File pieces" below), feeding `TakeDecoder` (seams, held stops, dictionary, disfluency chop as
   for any take). The reader waits while the decoder is more than two segments behind, so memory
   stays small. A paragraph roughly every 30 s of audio, as on desktop. History source `record`.
   The file is deleted on success; on failure or Cancel it stays and is offered at the top.
 - Compiled locally (`compileFdroidDebugKotlin`, JDK 21, after installing NDK 26.3.11579264;
   the native cmake step still fails on the laptop, so the APK comes from CI). Not run on a device.
+
+## File pieces (1.040, 2026-11-29)
+
+Transcription Mode cuts a recording read back from its file (`Tape.segments`, `Tape.Cutter`) with the desktop's
+`engine.split_points` rule at `FILE_PIECE_S` = 60 (desktop 1.050, D: runtime behaviour consistent across
+clients, Daniel 2026-11-29). The constants and the cut are `Recorder.FilePieces` (`android/core/.../Recorder.kt`);
+live dictation (keyboard, floating mic, Dictation pad) keeps `Recorder.Segmenting` (8 s minimum, 28 s hard cut).
+
+- **The rule:** a piece is judged once it holds 60 s, then every 0.5 s: the longest quiet run in its last 6 s
+  (not the newest 0.3 s; quiet = 20 ms frame RMS under floor + 0.15 x (speech - floor), the piece's 10th and 90th
+  percentiles) is cut in the middle if it is at least 0.6 s and at least 1 s of speech comes before the cut. With
+  no pause by 75 s, cut at the quietest 100 ms of the last 6 s. A recording whose rest from the piece start is
+  75 s or less is not cut again (so a 70 s recording is one piece, and the last piece can be up to 75 s).
+- **Why:** desktop measured it on a 40-minute voice note (Sabich v6.0 int8): 10 s pieces put 90 full stops on a
+  function word mid-sentence, 60 s pieces 14, at the same speed and memory (`desktop/docs/maintaining.md`, "File
+  pieces"). Not re-measured on Android.
+- **Memory (A, not measured on a phone):** the sherpa exports use full attention, so memory grows with the audio
+  decoded at once. `Recorder.MAX_SECONDS` = 90 s for an unsegmented take is already accepted; 75 s plus 3 s of
+  seam context (`TakeDecoder.CONTEXT_SECONDS`) is 78 s. Sabich-Parakeet-110M (feature_dim 80) has a smaller
+  encoder than the 0.6B models (128 bins) and needs less for the same length. The reader still waits while the
+  decoder is more than two pieces behind, so at most about 4 pieces (under 20 MB of float audio) are held.
+- **Known differences from desktop:** desktop normalises the take to -20 dBFS (and with VAD shortens long
+  silences) before splitting; Android does neither, so the absolute floors in the speech count (0.005, 0.01 RMS)
+  meet unnormalised audio. Desktop's speech count uses Silero when it is on; Android has only the energy rule.
+- **Paragraphs:** Time-based paragraphs (`PARAGRAPH_S` = 30) fall at piece boundaries, so with 60 s pieces there
+  is a break at about every piece, as on desktop 1.050.
+- **Verified:** `FilePiecesTest` (CI): no cut under 60 s or without a pause, the cut in the middle of a pause, the
+  forced cut at 75 s, and a 250 s file cut into 54-75 s pieces with no sample lost. Not run on a device.
 
 ## Transcription Mode: Paragraphs setting (unreleased, B-44a, 2026-10-24)
 

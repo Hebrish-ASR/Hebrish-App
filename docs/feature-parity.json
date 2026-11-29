@@ -1576,10 +1576,10 @@
     },
     {
       "rule": "long-take chunking",
-      "android": "no cut before 8 s, cut at a 0.6 s pause, hard cut at 28 s (core/Recorder.kt:36)",
-      "desktop": "pieces >= ~10 s cut at a 0.6 s pause, forced at interval + 15 s (engine.live_cut, split_points)",
+      "android": "live: no cut before 8 s, cut at a 0.6 s pause, hard cut at 28 s (Recorder.Segmenting); files (Transcription Mode, 1.040): pieces >= ~60 s cut at a 0.6 s pause, forced at 75 s (Recorder.FilePieces, Tape.Cutter)",
+      "desktop": "live: pieces >= ~10 s cut at a 0.6 s pause, forced at interval + 15 s (engine.live_cut); files and whole takes (1.050): pieces >= ~60 s, forced at 75 s (split_points, FILE_PIECE_S)",
       "same": false,
-      "explained_by": "Same 0.6 s pause rule; minimum and forced lengths differ, unmeasured"
+      "explained_by": "Files: same rule on both since desktop 1.050 / Android 1.040 (desktop/docs/maintaining.md, File pieces). Live: same 0.6 s pause rule; minimum and forced lengths differ, unmeasured"
     },
     {
       "rule": "no-speech takes",

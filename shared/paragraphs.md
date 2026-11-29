@@ -68,7 +68,7 @@ setting per app, remembered:
 | Value | What it does |
 | --- | --- |
 | **None** | The pieces are joined with a single space: one block of text |
-| **Time-based** | Today's behaviour: a new paragraph about every 30 s of audio, at a segment boundary (`PARAGRAPH_S` = 30 on both apps) |
+| **Time-based** | Today's behaviour: a new paragraph about every 30 s of audio, at a segment boundary (`PARAGRAPH_S` = 30 on both apps). Since desktop 1.050 and Android 1.040 file pieces are about 60 s (desktop `FILE_PIECE_S`, Android `Recorder.FilePieces`), so in practice a break falls at about every piece |
 | **Paragraph model** | This classifier, run once on the whole transcript when transcription finishes |
 
 - **Default: Paragraph model** when its files are installed, otherwise Time-based until the

@@ -75,6 +75,108 @@ class Recorder(
             segment >= MIN_SECONDS && quiet >= PAUSE_SECONDS && voiced >= MIN_VOICED_SECONDS
     }
 
+    /**
+     * Where a whole recording read back from a file is cut (Transcription Mode, [Tape.segments]); since 1.040,
+     * the desktop's `engine.split_points` with `FILE_PIECE_S` = 60 (desktop 1.050, 2026-11-29). Live dictation
+     * keeps [Segmenting]. Up to 1.039 files were cut like a live take (8 to 28 s), and each piece came back as its
+     * own sentences: on a 40-minute voice note (desktop measure, Sabich v6.0 int8) 10 s pieces put 90 full stops
+     * on a function word mid-sentence ("but.", "the."), 60 s pieces 14, at the same speed and memory
+     * (desktop/docs/maintaining.md, "File pieces").
+     *
+     * The rule is the desktop's live_split at interval 60: once a piece holds [SECONDS], grow it in
+     * [STEP_SECONDS] steps until the longest quiet run in the last [SEARCH_SECONDS] (not the newest
+     * [GUARD_SECONDS]) is a pause of [PAUSE_SECONDS] with [MIN_SPEECH_SECONDS] of speech before it; cut in its
+     * middle. With no pause by [MAX_SECONDS] (60 + 15), cut at the quietest 100 ms of that window. A recording
+     * whose rest is [MAX_SECONDS] or less is not cut again, so the last piece can be up to 75 s.
+     *
+     * Memory: the sherpa-onnx exports use full attention, so memory grows with the length decoded at once. An
+     * unsegmented take of [Recorder.MAX_SECONDS] = 90 s is already accepted on the phone, and 75 s plus the
+     * [TakeDecoder.CONTEXT_SECONDS] of seam context (78 s) stays within it. The 110M model (Sabich-Parakeet-110M,
+     * feature_dim 80) has a smaller encoder and fewer feature bins than the 0.6B models (128), so it needs less
+     * for the same length. Not measured on a phone (2026-11-29).
+     */
+    object FilePieces {
+        const val SECONDS = 60f                 // desktop FILE_PIECE_S
+        const val FORCE_SECONDS = 15f           // desktop LIVE_FORCE_S
+        const val MAX_SECONDS = SECONDS + FORCE_SECONDS
+        const val STEP_SECONDS = 0.5f
+        const val SEARCH_SECONDS = 6f           // desktop LIVE_SEARCH_S
+        const val GUARD_SECONDS = 0.3f          // desktop LIVE_GUARD_S
+        const val PAUSE_SECONDS = 0.6f          // desktop LIVE_PAUSE_S
+        const val MIN_SPEECH_SECONDS = 1f       // desktop LIVE_CUT_SPEECH_S
+        private const val FRAME = 320           // 20 ms, desktop engine.FRAME
+        private const val RATE = Transcriber.SAMPLE_RATE
+
+        /**
+         * Where to cut the first [n] samples of [x] (a piece starting at a previous cut), or null to read on.
+         * desktop `engine.live_split(x[:n], 60)`, with its energy speech rule (`_energy_frames`; Android has no Silero).
+         */
+        fun cut(x: FloatArray, n: Int = x.size): Int? {
+            if (n < SECONDS * RATE) return null
+            val lo = maxOf(0, n - (SEARCH_SECONDS * RATE).toInt())
+            val hi = n - (GUARD_SECONDS * RATE).toInt()
+            val rms = frameRms(x, n / FRAME)
+            val sorted = rms.sortedArray()
+            val floor = pct(sorted, 10f)
+            val speech = pct(sorted, 90f)
+            val line = floor + 0.15f * (speech - floor)
+            val end = hi / FRAME
+            var i = lo / FRAME
+            var best = 0; var a = 0; var b = 0
+            // The quiet a buffer opens with is the lead-in, not a pause (desktop "Stray words at the start").
+            if (i == 0) while (i < end && rms[i] < line) i++
+            while (i < end) {
+                if (rms[i] < line) {
+                    var j = i
+                    while (j < end && rms[j] < line) j++
+                    if (j - i > best) { best = j - i; a = i; b = j }
+                    i = j
+                } else i++
+            }
+            val pause = best * FRAME / RATE.toFloat()
+            val at = (a + b) / 2 * FRAME
+            if (pause >= PAUSE_SECONDS && speechSeconds(rms.copyOfRange(0, at / FRAME)) >= MIN_SPEECH_SECONDS) return at
+            if (n >= MAX_SECONDS * RATE) {
+                val win = RATE / 10
+                val k = (hi - lo) / win
+                var q = 0; var low = Double.MAX_VALUE
+                for (w in 0 until k) {
+                    var s = 0.0
+                    for (t in lo + w * win until lo + (w + 1) * win) s += x[t].toDouble() * x[t]
+                    if (s < low) { low = s; q = w }
+                }
+                return lo + q * win + win / 2
+            }
+            return null
+        }
+
+        /** Seconds of speech frames, desktop `engine._energy_frames` with no reference audio. */
+        fun speechSeconds(rms: FloatArray): Float {
+            if (rms.isEmpty()) return 0f
+            val sorted = rms.sortedArray()
+            val floor = pct(sorted, 10f)
+            val loud = pct(sorted, 95f)
+            val rel = pct(sorted, 5f) * 5.6234f      // 10^(VAD_REL_DB 15 / 20)
+            if (loud < 0.01f && loud < rel) return 0f
+            var gate = maxOf(0.005f, floor + (loud - floor) / 3)
+            if (loud < 0.01f) gate = maxOf(3.1623e-4f, minOf(gate, rel))   // VAD_DEAD, -70 dBFS
+            return rms.count { it > gate } * FRAME / RATE.toFloat()
+        }
+
+        private fun frameRms(x: FloatArray, m: Int) = FloatArray(m) { f ->
+            var s = 0.0
+            for (t in f * FRAME until (f + 1) * FRAME) s += x[t].toDouble() * x[t]
+            kotlin.math.sqrt(s / FRAME).toFloat()
+        }
+
+        /** numpy.percentile (linear) of an ascending array. */
+        private fun pct(sorted: FloatArray, q: Float): Float {
+            val p = (sorted.size - 1) * q / 100f
+            val k = p.toInt()
+            return if (k + 1 >= sorted.size) sorted[k] else sorted[k] + (sorted[k + 1] - sorted[k]) * (p - k)
+        }
+    }
+
     @Volatile private var running = false
     private var thread: Thread? = null
     /**
