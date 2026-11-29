@@ -128,6 +128,7 @@ class Signals(QObject):
     draft = Signal(object, str, int)    # I-4 live draft: take, text, generation (_on_draft)
     fetched = Signal(object, object)    # manifest or None, error: download_model()
     moved = Signal(object)          # error or None: move_models()
+    asr_mic = Signal(bool, str, str)    # ok, device, message: create_asr_mic()
     loaded = Signal(object)
     checked = Signal(object, object, bool)
     progress = Signal(float, str)
@@ -231,6 +232,7 @@ class Controller(QObject):
         self.sig.downloaded.connect(self._downloaded)
         self.sig.fetched.connect(self._fetched)
         self.sig.moved.connect(self._moved)
+        self.sig.asr_mic.connect(self._asr_mic_created)
         self.sig.app_checked.connect(self._app_checked)
         self.sig.app_updated.connect(self._app_updated)
         self.sig.app_staged.connect(self._app_staged)
@@ -2080,6 +2082,7 @@ class Controller(QObject):
             for m in found:
                 if m.device and not mics.blocked(known, m.key):
                     choice(mics.name(known.get(m.key, {"label": m.label})), m.device)
+            self._asr_mic_items(menu, found)
             menu.addSeparator()
             dflt, blk = QMenu("Default microphone", menu), QMenu("Block", menu)
             subs.extend((dflt, blk))
@@ -2102,6 +2105,56 @@ class Controller(QObject):
             menu.addAction("Manage microphones…", lambda: self.win.open_settings("settings"))
         menu.aboutToShow.connect(build)
         menu.addAction("…")                      # a submenu with no items never emits aboutToShow on some styles
+
+    def _asr_mic_items(self, menu, found):
+        """ASR Mic, the companion app's noise-reduced input (2026-11-29): a way to create it when the
+        Tuner is installed but ASR Mic isn't running, a link to the Tuner when it isn't installed.
+        When ASR Mic exists it is listed above like any mic."""
+        menu.addSeparator()
+        if mics.asr_mic(found):
+            menu.addAction("Noise reduction settings (ASR Mic Tuner)…",
+                           lambda: self._run_detached([mics.TUNER]))
+        elif mics.tuner_installed():
+            menu.addAction("Create ASR Mic (noise-reduced input)", self.create_asr_mic)
+        elif sys.platform.startswith("linux"):
+            menu.addAction("Get ASR Mic Tuner (noise-reduced input)…",
+                           lambda: QDesktopServices.openUrl(QUrl(mics.TUNER_URL)))
+
+    def _run_detached(self, cmd):
+        import subprocess
+        try:
+            subprocess.Popen(cmd, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError as e:
+            self.notify("Couldn't start ASR Mic Tuner", str(e), warn=True)
+
+    def create_asr_mic(self):
+        """Ask the Tuner to create ASR Mic (light noise reduction), wait for the source, then use it."""
+        import json as _json
+        import subprocess
+
+        def work():
+            try:
+                r = subprocess.run(mics.asr_mic_on_cmd(), capture_output=True, text=True, timeout=30)
+                out = _json.loads(r.stdout or "{}")
+                ok, msg = bool(out.get("ok")), out.get("message") or r.stderr.strip()
+            except (OSError, ValueError, subprocess.SubprocessError) as e:
+                ok, msg = False, str(e)
+            dev = ""
+            for _ in range(20) if ok else ():
+                m = mics.asr_mic(mics.list_mics())
+                if m:
+                    dev = m.device
+                    break
+                time.sleep(0.5)
+            self.sig.asr_mic.emit(ok, dev, msg)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _asr_mic_created(self, ok, dev, msg):
+        if ok and dev:
+            self.set_mic(dev)
+            self.notify("Dictating from ASR Mic", "Noise reduction: light. Change it in ASR Mic Tuner.")
+        else:
+            self.notify("ASR Mic wasn't created", msg or "ASR Mic Tuner gave no answer.", warn=True)
 
     def _mics_changed(self, restart_test: bool):
         self.win.mics_changed()                  # both mic boxes and the "In use" line

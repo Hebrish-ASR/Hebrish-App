@@ -201,17 +201,22 @@ def test_tray_microphone_menu(monkeypatch):
         set_mic = Controller.set_mic
         set_default_mic = Controller.set_default_mic
         block_mic = Controller.block_mic
+        _asr_mic_items = Controller._asr_mic_items
+        create_asr_mic = Controller.create_asr_mic
+        _run_detached = Controller._run_detached
 
         def __init__(self):
             self.cfg = Cfg(audio_device="", tm_audio_device="", mics={}, mic_order=[])
             self.win, self.monitor = Win(), Monitor()
 
+    monkeypatch.setattr(mics, "tuner_installed", lambda: True)
     ctl = Ctl()
     menu = ctl.menu = QMenu()
     ctl._build_mic_menu(menu)
     menu.aboutToShow.emit()
     acts = {a.text(): a for a in menu.actions()}
     assert acts["System default"].isChecked()
+    assert "Create ASR Mic (noise-reduced input)" in acts      # Tuner installed, no ASR Mic yet
     acts["Laptop internal mic"].trigger()
     assert ctl.cfg["audio_device"] == LAPTOP["name"] and Win.refills == 1
     menu.aboutToShow.emit()
@@ -225,3 +230,15 @@ def test_tray_microphone_menu(monkeypatch):
     assert [a.text() for a in dflt.actions()] == ["Jabra EVOLVE 30 II Mono"]
     dflt.actions()[0].trigger()
     assert ctl.cfg["mic_order"][0] == found[0].key
+
+
+def test_asr_mic_found_by_source_name():
+    """ASR Mic (companion ASR Mic Tuner) is found by its source name, and only when it can be opened."""
+    from hebrish import mics
+    raw = mics.Mic("pci:1022:15e3:", "alsa_input.pci", "Laptop mic", source="alsa_input.pci")
+    asr = mics.Mic("name:asr-mic-tuner.asr-mic", "asr-mic-tuner.asr-mic", "ASR Mic", source=mics.ASR_MIC_SOURCE)
+    assert mics.asr_mic([raw, asr]) is asr
+    assert mics.asr_mic([raw]) is None
+    closed = mics.Mic("name:asr-mic-tuner.asr-mic", "", "ASR Mic", source=mics.ASR_MIC_SOURCE)
+    assert mics.asr_mic([raw, closed]) is None
+    assert mics.asr_mic_on_cmd() == ["asr-mic-tuner", "--asr-mic-on", "--noise", "light"]

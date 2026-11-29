@@ -1,12 +1,36 @@
 #!/bin/sh
-# Add the Hebrish APT repository and install Hebrish (Ubuntu 26.04, amd64).
+# Add the Hebrish APT repository and install Hebrish apps (Ubuntu 26.04, amd64).
 #   curl -fsSL https://cdn.hebrish.app/apt/setup.sh | sudo sh
-# Another app from the same repo: pass its package name (2026-11-09: meorav, the Meorav TTS test app)
-#   curl -fsSL https://cdn.hebrish.app/apt/setup.sh | sudo sh -s meorav
+# With no package named and a terminal, it asks which components to install (default: Hebrish and
+# its companion ASR Mic Tuner, 2026-11-29); with no terminal it installs both. Name packages to skip the question:
+#   curl -fsSL https://cdn.hebrish.app/apt/setup.sh | sudo sh -s hebrish
+#   curl -fsSL https://cdn.hebrish.app/apt/setup.sh | sudo sh -s asr-mic-tuner
+#   curl -fsSL https://cdn.hebrish.app/apt/setup.sh | sudo sh -s meorav    (the Meorav TTS test app, 2026-11-09)
 # Source: https://github.com/Hebrish-ASR/Hebrish-App/blob/main/desktop/packaging/apt/setup.sh
 set -eu
-PKG=${1:-hebrish}
-case "$PKG" in hebrish|meorav) ;; *) echo "Unknown package: $PKG (hebrish or meorav)" >&2; exit 1 ;; esac
+PKGS="$*"
+if [ -z "$PKGS" ]; then
+    PKGS="hebrish asr-mic-tuner"
+    if [ -r /dev/tty ] && [ -w /dev/tty ] && (: < /dev/tty) 2>/dev/null; then
+        cat > /dev/tty <<'ASK'
+Which components do you want?
+  1) Hebrish and ASR Mic Tuner (recommended: dictation, plus a noise-reduced mic input for it)
+  2) Hebrish only (dictation)
+  3) ASR Mic Tuner only (microphone tuning and noise reduction for any dictation app)
+ASK
+        printf 'Choose 1, 2 or 3 [1]: ' > /dev/tty
+        read -r ans < /dev/tty || ans=1
+        case "${ans:-1}" in
+            1) ;;
+            2) PKGS=hebrish ;;
+            3) PKGS=asr-mic-tuner ;;
+            *) echo "Unknown choice: $ans" >&2; exit 1 ;;
+        esac
+    fi
+fi
+for p in $PKGS; do
+    case "$p" in hebrish|asr-mic-tuner|meorav) ;; *) echo "Unknown package: $p (hebrish, asr-mic-tuner or meorav)" >&2; exit 1 ;; esac
+done
 FPR=4745D63577C81400DBB743DFDBD1F5A22CA1B27B
 KEYRING=/etc/apt/keyrings/hebrish-archive-keyring.gpg
 [ "$(id -u)" = 0 ] || { echo "Run as root: curl -fsSL https://cdn.hebrish.app/apt/setup.sh | sudo sh" >&2; exit 1; }
@@ -32,5 +56,6 @@ Architectures: amd64
 Signed-By: /etc/apt/keyrings/hebrish-archive-keyring.gpg
 SRC
 apt-get update -q
-apt-get install -y "$PKG"
-echo "$PKG is installed. Start it from the app menu; updates arrive with your normal system updates."
+# shellcheck disable=SC2086
+apt-get install -y $PKGS
+echo "Installed: $PKGS. Start them from the app menu; updates arrive with your normal system updates."

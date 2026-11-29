@@ -667,7 +667,14 @@ plus the `input` group (Flatpak) or classic confinement (Snap), so neither gains
   1.025 to 1.027; a later hebrish 1.028 dropped 1.025 and kept meorav; `foo` was refused.
 - **Other packages don't enrol themselves.** Only `hebrish` ships `hebrish.sources` and the keyring
   (conffiles; dpkg refuses two packages owning one path), so `setup.sh` takes a package name:
-  `curl -fsSL https://cdn.hebrish.app/apt/setup.sh | sudo sh -s meorav` (default `hebrish`).
+  `curl -fsSL https://cdn.hebrish.app/apt/setup.sh | sudo sh -s meorav`.
+- **Components (2026-11-29, 1.051):** with no package named, `setup.sh` asks on `/dev/tty` (it works under
+  `curl | sudo sh`, whose stdin is the script): 1) Hebrish and ASR Mic Tuner (default), 2) Hebrish only,
+  3) ASR Mic Tuner only. No terminal: both. Packages may also be named (`sudo sh -s hebrish`). Checked by
+  running the question part with stdin and no tty (both), a name (`hebrish`), and an unknown name (refused);
+  the tty prompt itself was not run here. `asr-mic-tuner` (Hebrish-ASR/ASR-Mic-Tuner, Architecture `all`,
+  built by that repo's `release.yml` on a `v*` tag) is in `KNOWN` in `publish-apt.sh`: publish it with
+  `with-secrets scripts/publish-apt.sh <dir>/asr-mic-tuner_<ver>_all.deb`. `hebrish` lists it under `Suggests`.
 - **One suite, `stable`, not per-Ubuntu codenames**: the .deb is pinned to Ubuntu 26.04's
   python3 minor (see Releasing). When a second Ubuntu needs its own build, add per-codename suites
   (`resolute`, …) and point new installs at them; `stable` can stay as resolute's alias.
@@ -1139,6 +1146,26 @@ R-2026-10-25-2. `hebrish/mics.py` holds the logic, `hebrish/ui/mics.py` the UI.
   unplugged falls through to the next. The Settings card has *Make default* and *Block* (toggle)
   buttons and shows `Blocked · ` in Status. Tests: `tests/test_mics.py` (block, default, system
   default on a blocked mic, card, tray menu off-screen). Not yet run in a live session or on Windows.
+
+### ASR Mic, the noise-reduced input (1.051, 2026-11-29)
+
+Daniel dictates on the laptop's internal mic a lot, in a room with construction and market noise; stretches of
+noise without words reached the model as opening pieces and came out as "My mother's mother" (ASR-Training
+`docs/research/2026-11-23-onset-hallucinations.md`, update of 2026-11-29). The companion app **ASR Mic Tuner**
+(`Hebrish-ASR/ASR-Mic-Tuner`, moved from danielrosehill the same day) publishes **ASR Mic**: the mic through a
+PipeWire filter chain with an optional denoiser (RNNoise light, DeepFilterNet strong), source
+`asr-mic-tuner.asr-mic`, while the raw mic stays the system default.
+
+- Hebrish needed no capture change: PortAudio's PulseAudio host API lists the source by name and `mics.list_mics`
+  finds it (key `name:asr-mic-tuner.asr-mic`, label "ASR Mic"). Checked on daniellaptop with the Tuner's ASR Mic on:
+  it was listed and `parecord` read audio from it. Before, the menu had no entry because ASR Mic had never been created.
+- What 1.051 adds is the way in, in the tray's Microphone menu (`Controller._asr_mic_items`): ASR Mic present →
+  "Noise reduction settings (ASR Mic Tuner)…" opens the Tuner; Tuner installed, ASR Mic absent → "Create ASR Mic
+  (noise-reduced input)" runs `asr-mic-tuner --asr-mic-on --noise light` (Tuner 3.2+, JSON out) in a thread, waits
+  up to 10 s for the source, then pins `audio_device` to it; not installed → "Get ASR Mic Tuner…" opens its GitHub page.
+- **Not measured yet:** whether light or strong denoising costs word accuracy on Sabich (trained on raw, undenoised
+  takes that were on the quieter side), and the hallucination rate on ASR Mic. Run `scripts/hallucination_audit.py`
+  in ASR-Training after a day on it.
 
 ## Enter guard (B-50, 1.007, 2026-10-27)
 

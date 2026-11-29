@@ -228,6 +228,28 @@ def set_blocked(cfg, key: str, on: bool):
             cfg.set(setting, PREFERRED)
 
 
+# ASR Mic (2026-11-29, Daniel: the laptop's internal mic in a noisy room, and the companion app
+# ASR Mic Tuner, Hebrish-ASR/ASR-Mic-Tuner, publishes a noise-reduced copy of the mic as its own input).
+# Hebrish opens it like any mic (by source name, PortAudio's PulseAudio host API); these helpers only
+# find it and ask the Tuner to create it. Its CLI: --asr-mic-on [--noise off|light|strong], JSON out.
+ASR_MIC_SOURCE = "asr-mic-tuner.asr-mic"
+TUNER = "asr-mic-tuner"
+TUNER_URL = "https://github.com/Hebrish-ASR/ASR-Mic-Tuner"
+
+
+def tuner_installed() -> bool:
+    return bool(sys.platform.startswith("linux") and shutil.which(TUNER))
+
+
+def asr_mic(found: list[Mic]) -> Mic | None:
+    return next((m for m in found if m.source == ASR_MIC_SOURCE and m.device), None)
+
+
+def asr_mic_on_cmd(noise: str = "light") -> list[str]:
+    """The Tuner command that creates ASR Mic with a denoiser over the bound chain."""
+    return [TUNER, "--asr-mic-on", "--noise", noise]
+
+
 def name(entry: dict) -> str:
     """How a known mic is shown: its alias, else what the system calls it."""
     return entry.get("alias") or entry.get("label") or "Microphone"
