@@ -7,6 +7,15 @@
   "entries": [
     {
       "date": "2026-11-29",
+      "tag": "Desktop 1.051",
+      "title": "A noise-reduced microphone, from the tray",
+      "summary": "New companion app: ASR Mic Tuner gives Hebrish a cleaner input called ASR Mic, your microphone with noise reduction, while every other app keeps the plain mic.",
+      "platforms": [
+        "desktop"
+      ]
+    },
+    {
+      "date": "2026-11-29",
       "tag": "Desktop 1.050",
       "title": "Long recordings: fewer full stops in the middle of sentences",
       "summary": "Files and long takes are now transcribed in pieces of about a minute, cut at a pause, instead of about 10 seconds. Each short piece came back as its own sentences, so a pause mid-sentence often became a full stop (\"I feel like. I probably am\").",
@@ -173,15 +182,6 @@
       "tag": "Ubuntu 1.032",
       "title": "Ubuntu 1.032: Stop transcribes, and the Notepad gets formatting",
       "summary": "Stop now transcribes. On the Transcription tab, the square Stop button stops the recording and puts the transcript in the Notepad.",
-      "platforms": [
-        "desktop"
-      ]
-    },
-    {
-      "date": "2026-11-12",
-      "tag": "Ubuntu 1.031",
-      "title": "Ubuntu 1.031: Settings in their own window, Transcription as a Notepad",
-      "summary": "The main window holds the modes: Voice Typing, Transcription and History. Settings, Models, Dictionary, Updates, Diagnostics and About open in a separate Settings window, from the buttons at the top or Settings… in the tray menu.",
       "platforms": [
         "desktop"
       ]
