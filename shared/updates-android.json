@@ -2,9 +2,18 @@
   "_comment": "Baked by scripts/bake_updates.py from hebrish.app/changelog; do not edit by hand. Shown offline in the apps' What's new (Android Updates screen, desktop About tab).",
   "schema": 1,
   "platform": "android",
-  "built": "2026-11-27",
+  "built": "2026-11-29",
   "source": "https://hebrish.app/changelog",
   "entries": [
+    {
+      "date": "2026-11-29",
+      "tag": "Android 1.039",
+      "title": "Cleaner text: more hesitations and invented phrases removed",
+      "summary": "Hesitations Hebrish missed are now taken out: \"em\", \"emm\", \"mm\" and a mid-sentence \"ah\". \"3.5 mm\" and \"Ah, so...\" stay as they are.",
+      "platforms": [
+        "android"
+      ]
+    },
     {
       "date": "2026-11-27",
       "tag": "Android 1.038",
@@ -173,15 +182,6 @@
       "tag": "Android 1.011",
       "title": "Stability release: the speech model is freed while the phone sleeps",
       "summary": "1.010 freed the speech model (about 700 MB) after 5 minutes without use, but that timer stalls while the phone is asleep, so the model could stay in memory for hours.",
-      "platforms": [
-        "android"
-      ]
-    },
-    {
-      "date": "2026-10-31",
-      "tag": "Android 1.010",
-      "title": "Stability release: much less memory when you are not dictating",
-      "summary": "The speech model (about 700 MB) no longer loads when the phone starts. It loads when you focus a text field or start a take, is freed after 5 minutes without use, and is freed straight away when the phone runs short of memory.",
       "platforms": [
         "android"
       ]
