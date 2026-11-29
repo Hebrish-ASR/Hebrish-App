@@ -24,11 +24,13 @@ matching, case-insensitively:
 | `u+h+m*` | uh, uhh, uhm |
 | `u+m+` | um, umm |
 | `e+h+m*` | eh, ehh, ehm (the Israeli filler) |
+| `e+m+` | em, emm, emmm (added 2026-11-29: "Could you em." and "can we em?" were reaching the text) |
 | `er`, `e+r+m+` | er, erm, ermm |
 | `h+m+` | hm, hmm, hmmm |
+| `m{2,}`, not after a number and a space | mm, mmm (added 2026-11-29: a sentence-starting "Mm." reached the text; "3.5 mm" stays) |
 
-Kept on purpose: *ah* and *oh* (interjections with meaning), *mm*, *mhm*, *mm-hmm*, *uh-huh*
-(agreement; *mm* is also millimetres), *err* (a verb), *like*, *you know* and *I mean*. Repeated
+Kept on purpose: *ah* and *oh* (interjections with meaning), *mhm*, *mm-hmm*, *uh-huh*
+(agreement), *mm* after a number (millimetres, `3.5 mm`; `5mm` is one word anyway), *err* (a verb), *like*, *you know* and *I mean*. Repeated
 words were left to the models until 1.007; they are now rules 5-7 below. A filler written in capitals of two or more letters
 is kept (`ER`, the emergency room; `UM`): the models write a filler in lower case or with only its
 first letter capitalised.

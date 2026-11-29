@@ -6,7 +6,7 @@ Android: ../shared/disfluencies.md, test set ../shared/disfluency-cases.json (te
 import re
 
 _NEXT = r"[\w'’-]"         # a letter, digit, apostrophe or hyphen beside it: part of a longer word
-_FILLER = re.compile(rf"([ \t]*)(?<!{_NEXT})(u+h+m*|u+m+|e+h+m*|er|e+r+m+|h+m+)(?!{_NEXT})([,;]?)",
+_FILLER = re.compile(rf"([ \t]*)(?<!{_NEXT})(u+h+m*|u+m+|e+h+m*|e+m+|er|e+r+m+|h+m+|(?<!\d[ \t])m{{2,}})(?!{_NEXT})([,;]?)",
                      re.IGNORECASE)
 _SENTENCE_START = re.compile(r"(?:^|[.!?])\s*$")
 _AFTER_START = re.compile(r"[,;.…!?]*\s*")

@@ -11,7 +11,7 @@ import java.util.regex.Pattern
  */
 object Disfluency {
     private const val NEXT = "[\\p{L}\\p{N}_'’-]"   // a letter, digit, apostrophe or hyphen beside it: part of a longer word
-    private val FILLER = Pattern.compile("([ \\t]*)(?<!$NEXT)(u+h+m*|u+m+|e+h+m*|er|e+r+m+|h+m+)(?!$NEXT)([,;]?)",
+    private val FILLER = Pattern.compile("([ \\t]*)(?<!$NEXT)(u+h+m*|u+m+|e+h+m*|e+m+|er|e+r+m+|h+m+|(?<!\\d[ \\t])m{2,})(?!$NEXT)([,;]?)",
         Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
     private val SENTENCE_START = Pattern.compile("(?:^|[.!?])\\s*$")
     private val AFTER_START = Pattern.compile("[,;.…!?]*\\s*")
