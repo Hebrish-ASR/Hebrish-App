@@ -1,5 +1,5 @@
-**1.038: fewer invented phrases from silence and breaths.**
+**1.039: cleaner text, more hesitations and invented phrases removed.**
 
-- A recording with no speech in it, or the very first moment of one, could come back as a phrase nobody said. Hebrish now remembers how loud you usually speak and skips a piece that is far quieter than that and holds almost no speech. It learns the level from your first few dictations, so nothing changes until then.
-- A damaged model download is downloaded again instead of failing to load.
+- Hesitations that got through are now taken out: "em", "emm", "mm" and a mid-sentence "ah". "3.5 mm", "Mm-hmm" and "Ah, so..." stay as they are.
+- Two phrases the model sometimes invents from silence are removed: "My mother's mother" as a sentence on its own, and an "I'm sorry." at the very start of a dictation.
 - Not yet tested on a device. arm64-v8a only. Android 9+. Downloads: [hebrish.app/download](https://hebrish.app/download).
