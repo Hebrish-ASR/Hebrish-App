@@ -1,6 +1,5 @@
-**1.049: cleaner text, more hesitations and invented phrases removed.**
+**1.050: long recordings, fewer full stops in the middle of sentences.**
 
-- Hesitations that got through are now taken out: "em", "emm", "mm" and a mid-sentence "ah" ("the landlord ah wouldn't" becomes "the landlord wouldn't"). "3.5 mm", "Mm-hmm" and "Ah, so..." stay as they are.
-- Two phrases the model sometimes invents from silence are removed: "My mother's mother" as a sentence on its own, and an "I'm sorry." at the very start of a dictation.
-- Microphone menu in the tray: pick the microphone, set a default and block ones you never want used (also in Settings → Microphones).
+- Files and long takes are transcribed in pieces of about a minute, cut at a pause, instead of about 10 seconds. Each short piece came back as its own sentences, so a pause mid-sentence often became a full stop. On a 40-minute recording that dropped from 90 to 14, at the same speed and memory.
+- Live typing while you talk is unchanged.
 - Ubuntu beta. Windows: Hebrish is in the [Microsoft Store](https://apps.microsoft.com/detail/9n2tv8hpq6lh).
