@@ -178,6 +178,7 @@ you talk, and you're returned to HeliBoard with the text inserted. Details:
 | --- | --- |
 | `desktop/` | Linux + Windows app (Python, PySide6, sherpa-onnx). Only the hotkey and paste code differs per OS |
 | `android/` | Android voice keyboard (Kotlin, sherpa-onnx built from source) |
+| `linux-installer/` | Graphical installer for Ubuntu 26.04 (PySide6 AppImage, tags `installer-v*`): adds the APT repository through `desktop/packaging/apt/setup.sh` and installs Hebrish, ASR Mic Tuner and Meorav with one pkexec prompt. See its README |
 | `shared/catalogue.json` | The model catalogue (schema 2: lines and variants) both apps bundle and re-fetch since Android 0.7.0 / desktop 0.6.0; a test fails if either app's copy drifts |
 | `shared/models.json` | The schema-1 catalogue, kept for older builds; a test fails if it disagrees with `catalogue.json` |
 | `shared/updates-android.json` | Android's in-app What's new list (Updates screen), baked from hebrish.app's changelog by `scripts/bake_updates.py`, Android entries only (by each entry's `data-platforms`, 2026-10-31); copied into the APK as `assets/updates.json` at build time. The desktop's list (Desktop and Site entries) is `desktop/hebrish/data/updates.json`, written by the same script |

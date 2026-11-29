@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Hebrish Installer
+Comment=Install Hebrish dictation and its companion apps
+Exec=hebrish-installer
+Icon=hebrish-installer
+Terminal=false
+Categories=System;PackageManager;
+Keywords=Hebrish;dictation;install;

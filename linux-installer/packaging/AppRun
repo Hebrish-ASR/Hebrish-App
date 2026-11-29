@@ -1,0 +1,4 @@
+#!/bin/sh
+# Hebrish Installer AppImage entry point (linux-installer/build-appimage.sh). The runtime sets $APPDIR.
+HERE=${APPDIR:-$(dirname "$(readlink -f "$0")")}
+exec "$HERE/usr/python/bin/python3" -I "$HERE/usr/lib/hebrish-installer/run.py" "$@"

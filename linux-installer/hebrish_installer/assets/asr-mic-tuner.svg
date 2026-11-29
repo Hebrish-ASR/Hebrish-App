@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- ASR Mic Tuner, as shown in the Hebrish installer (drawn 2026-11-29): a microphone with a level meter
+       on the brand's accent green. ASR Mic Tuner itself uses the theme icon audio-input-microphone. -->
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#0f6b5c"/>
+  <g fill="none" stroke="#fbf8f2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="18" y="12" width="14" height="24" rx="7"/>
+    <path d="M12 30a13 13 0 0 0 26 0"/>
+    <path d="M25 43v8"/>
+    <path d="M19 51h12"/>
+  </g>
+  <g stroke-linecap="round" stroke-width="4">
+    <path d="M46 46V36" stroke="#fbf8f2"/>
+    <path d="M53 46V24" stroke="#e0b14a"/>
+  </g>
+</svg>

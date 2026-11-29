@@ -1,0 +1,102 @@
+# Hebrish Installer for Ubuntu (linux-installer/, README there). Tag installer-vM.N (release tier
+# small: installer-v1.0, installer-v1.1, ...; the tag must equal __version__ in
+# linux-installer/hebrish_installer/__init__.py) -> unit tests, the AppImage built in ubuntu:22.04,
+# self-tested and photographed offscreen in ubuntu:26.04, then a GitHub release (not marked latest:
+# this repo's releases also carry the desktop and Android apps) with Hebrish-Installer-x86_64.AppImage,
+# its .sha256 and the screenshots. workflow_dispatch = the same without a release (artifacts only).
+name: linux-installer
+on:
+  push:
+    tags: ["installer-v*"]
+  pull_request:
+    paths: ["linux-installer/**", "desktop/packaging/apt/**", ".github/workflows/linux-installer.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag matches version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          v=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' linux-installer/hebrish_installer/__init__.py)
+          [ "$GITHUB_REF_NAME" = "installer-v$v" ] || { echo "tag $GITHUB_REF_NAME != installer-v$v" >&2; exit 1; }
+      - name: Unit tests (no Qt)
+        run: python3 -m unittest discover -v -s linux-installer/tests
+      - name: Shell syntax
+        run: sh -n linux-installer/hebrish_installer/helper.sh && sh -n desktop/packaging/apt/setup.sh && bash -n linux-installer/build-appimage.sh
+
+  appimage:
+    needs: test
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04      # oldest glibc, as desktop.yml's appimage job
+    defaults: { run: { working-directory: linux-installer } }
+    steps:
+      - name: Build tools
+        working-directory: /
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
+            ca-certificates curl file binutils desktop-file-utils git
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Build
+        run: ./build-appimage.sh
+      - uses: actions/attest-build-provenance@v2
+        with: { subject-path: "linux-installer/dist/Hebrish-Installer-x86_64.AppImage" }
+      - uses: actions/upload-artifact@v4
+        with: { name: installer-appimage, path: "linux-installer/dist/Hebrish-Installer-x86_64.AppImage*" }
+
+  appimage-test:
+    needs: appimage
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04      # the system it installs onto
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: installer-appimage, path: dist }
+      - name: Desktop libraries a session already has
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
+            libgl1 libegl1 libxkbcommon0 libfontconfig1 libfreetype6 libglib2.0-0t64 libdbus-1-3 \
+            libx11-6 libx11-xcb1 libxcb1 fonts-dejavu-core fonts-noto-core
+      - name: Self-test (offscreen; validation only, changes nothing)
+        run: |
+          chmod +x dist/*.AppImage
+          (cd dist && sha256sum -c Hebrish-Installer-x86_64.AppImage.sha256)
+          ls -l dist
+          QT_QPA_PLATFORM=offscreen dist/Hebrish-Installer-x86_64.AppImage --appimage-extract-and-run --selftest | tee selftest.json
+          grep -q '"status": "ok"' selftest.json
+          dist/Hebrish-Installer-x86_64.AppImage --appimage-extract-and-run --version
+      - name: Screenshots (offscreen, demo state)
+        run: |
+          QT_QPA_PLATFORM=offscreen dist/Hebrish-Installer-x86_64.AppImage --appimage-extract-and-run --screenshots shots
+          ls -l shots
+      - uses: actions/upload-artifact@v4
+        with: { name: installer-screenshots, path: "shots/*.png" }
+
+  release:
+    needs: appimage-test
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: installer-appimage, path: dist }
+      - uses: actions/download-artifact@v4
+        with: { name: installer-screenshots, path: shots }
+      - name: Release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          for f in shots/*.png; do cp "$f" "dist/installer-screenshot-$(basename "$f")"; done
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --latest=false \
+              --title "Hebrish Installer for Ubuntu ${GITHUB_REF_NAME#installer-}" \
+              --notes-file .github/installer-release-notes.md
+          gh release upload "$GITHUB_REF_NAME" dist/* --clobber

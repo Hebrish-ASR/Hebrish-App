@@ -703,6 +703,30 @@ plus the `input` group (Flatpak) or classic confinement (Snap), so neither gains
   warning.
 - Bootstrapped 2026-10-21 with 0.6.1 (which doesn't enrol itself; 0.6.2 is the first that does).
 
+### Graphical installer for Ubuntu (2026-11-29, installer-v1.0)
+
+`Hebrish-Installer-x86_64.AppImage` is a PySide6 window over the same setup: welcome, components
+(`hebrish`, `asr-mic-tuner` ticked; `meorav` experimental, unticked; installed ones get Keep / Update /
+Remove), install with progress and log, done (Open Hebrish; "Set up the noise-reduced mic" runs
+`asr-mic-tuner --asr-mic-on --noise light` as the user). Source and full record: `../linux-installer/`
+(its `README.md`).
+
+- **One privileged call:** `pkexec /bin/sh <tmp>/helper.sh apply install … remove …`. The helper
+  validates the names against its own allow-list and installs by running **this `setup.sh`**, so the
+  repository URL, fingerprint, keyring path and sources text stay only in `packaging/apt/`:
+  `linux-installer/build-appimage.sh` copies `setup.sh` and `hebrish.sources` into the AppImage at
+  build time. After changing either file (e.g. the move to `https://ppa.hebrish.app`), cut a new
+  installer tag so the AppImage carries it.
+- **A new package** needs `components.json`, the helper's `ALLOWED` and `setup.sh`'s `case` together
+  (the installer's tests fail otherwise), plus `KNOWN` in `scripts/publish-apt.sh`.
+- **Release:** bump `__version__` in `linux-installer/hebrish_installer/__init__.py`, then
+  `git tag -a installer-v1.N` and push it (tier small: v1.0, v1.1, ...). `.github/workflows/linux-installer.yml`
+  runs unit tests, builds in ubuntu:22.04, runs `--selftest` and `--screenshots` offscreen in
+  ubuntu:26.04, and creates a release (not marked latest) with the AppImage, `.sha256` and screenshots.
+- **CDN:** download the asset from the release and upload it as `apps/linux/Hebrish-Installer-x86_64.AppImage`
+  with its `.sha256`; then link it on hebrish.app's download page. Not scripted yet.
+- Not verified in CI: pkexec, a real install/update/remove, the lock and offline paths against real apt.
+
 ## Character voices, cue bleed (0.7.0, 2026-10-22)
 
 Daniel asked (2026-10-22) for the Voice prompts in the voices of Herman, Corn and Hilbert (My

@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "comment": "The apps the Hebrish installer offers. ids are Debian package names in the Hebrish APT repository; helper.sh and desktop/packaging/apt/setup.sh allow the same names (tests/test_core.py checks all three agree).",
+  "components": [
+    {
+      "id": "hebrish",
+      "name": "Hebrish",
+      "summary": "Dictation that runs on your computer: speak, and your words are typed for you.",
+      "icon": "hebrish.svg",
+      "default": true,
+      "experimental": false,
+      "launch": "hebrish"
+    },
+    {
+      "id": "asr-mic-tuner",
+      "name": "ASR Mic Tuner",
+      "summary": "Tunes your microphone and gives Hebrish a cleaner, noise-reduced input called \"ASR Mic\".",
+      "icon": "asr-mic-tuner.svg",
+      "default": true,
+      "experimental": false,
+      "launch": "asr-mic-tuner"
+    },
+    {
+      "id": "meorav",
+      "name": "Meorav",
+      "summary": "Try Hebrish's text-to-speech voice: type something and hear it read aloud.",
+      "icon": "meorav.svg",
+      "default": false,
+      "experimental": true,
+      "launch": "meorav"
+    }
+  ]
+}

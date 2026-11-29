@@ -1,0 +1,4 @@
+# copied from desktop/packaging/apt by build-appimage.sh; never kept here
+hebrish_installer/apt/
+dist/
+__pycache__/
