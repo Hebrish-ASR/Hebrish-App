@@ -7,6 +7,15 @@
   "entries": [
     {
       "date": "2026-11-29",
+      "tag": "Android 1.040",
+      "title": "Transcription Mode: fewer full stops in the middle of sentences",
+      "summary": "Long recordings in Transcription Mode are now transcribed in pieces of about a minute, cut at a pause, instead of 8 to 28 seconds, the same as the desktop app since 1.050.",
+      "platforms": [
+        "android"
+      ]
+    },
+    {
+      "date": "2026-11-29",
       "tag": "Android 1.039",
       "title": "Cleaner text: more hesitations and invented phrases removed",
       "summary": "Hesitations Hebrish missed are now taken out: \"em\", \"emm\", \"mm\" and a mid-sentence \"ah\". \"3.5 mm\" and \"Ah, so...\" stay as they are.",
@@ -173,15 +182,6 @@
       "tag": "Android 1.012",
       "title": "Clean-up and titles on the phone, and transcripts saved to a folder",
       "summary": "Clean up: Transcription Mode can tidy a finished transcript with a small model on the phone: S1-mini by Superwhisper (the default) or S1-ASR-Cleanup (experimental), an optional download in Models → Add-on models.",
-      "platforms": [
-        "android"
-      ]
-    },
-    {
-      "date": "2026-10-31",
-      "tag": "Android 1.011",
-      "title": "Stability release: the speech model is freed while the phone sleeps",
-      "summary": "1.010 freed the speech model (about 700 MB) after 5 minutes without use, but that timer stalls while the phone is asleep, so the model could stay in memory for hours.",
       "platforms": [
         "android"
       ]

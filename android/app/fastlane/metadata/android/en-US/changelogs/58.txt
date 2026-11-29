@@ -1,0 +1,1 @@
+1.040: Transcription Mode, fewer full stops in the middle of sentences.
