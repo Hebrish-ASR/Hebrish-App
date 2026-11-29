@@ -1,15 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ASR Mic Tuner app icon (2026-11-29): the Hebrish mark (rounded accent-green square, paper serif H,
+     path copied from Hebrish-Mgmt/brand/logo/mark.svg) with a paper microphone badge ringed in brand gold,
+     so it reads as Hebrish's mic companion and stays distinct from Hebrish's own icon. Hand-written. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <!-- ASR Mic Tuner, as shown in the Hebrish installer (drawn 2026-11-29): a microphone with a level meter
-       on the brand's accent green. ASR Mic Tuner itself uses the theme icon audio-input-microphone. -->
-  <rect x="2" y="2" width="60" height="60" rx="14" fill="#0f6b5c"/>
-  <g fill="none" stroke="#fbf8f2" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
-    <rect x="18" y="12" width="14" height="24" rx="7"/>
-    <path d="M12 30a13 13 0 0 0 26 0"/>
-    <path d="M25 43v8"/>
-    <path d="M19 51h12"/>
+  <rect width="64" height="64" rx="14" fill="#0f6b5c"/>
+  <g transform="translate(-5.4 -5.6)">
+    <path d="m 23.098489,31.282 h 16.169 v 2.261 h -16.169 z m 4.199,10.203 q 0,0.437 0.247,0.703 0.247,0.266 0.703,0.418 l 0.931,0.266 q 0.855,0.285 0.855,1.102 0,0.475 -0.323,0.76 -0.323,0.266 -0.988,0.266 h -10.146 q -0.665,0 -0.988,-0.266 -0.323,-0.285 -0.323,-0.76 0,-0.817 0.855,-1.102 l 0.931,-0.266 q 0.475,-0.152 0.703,-0.418 0.247,-0.266 0.247,-0.703 v -19.57 q 0,-0.437 -0.247,-0.703 -0.228,-0.266 -0.703,-0.418 l -0.931,-0.266 q -0.855,-0.285 -0.855,-1.102 0,-0.494 0.323,-0.76 0.323,-0.266 0.988,-0.266 h 10.146 q 0.665,0 0.988,0.266 0.323,0.266 0.323,0.76 0,0.817 -0.855,1.102 l -0.931,0.266 q -0.456,0.152 -0.703,0.418 -0.247,0.266 -0.247,0.703 z m 16.72,0 q 0,0.437 0.228,0.703 0.247,0.266 0.722,0.418 l 0.912,0.266 q 0.855,0.285 0.855,1.102 0,0.475 -0.323,0.76 -0.304,0.266 -0.988,0.266 h -10.146 q -0.665,0 -0.988,-0.266 -0.304,-0.285 -0.304,-0.76 0,-0.817 0.836,-1.102 l 0.931,-0.266 q 0.475,-0.152 0.703,-0.418 0.247,-0.266 0.247,-0.703 v -19.57 q 0,-0.437 -0.247,-0.703 -0.228,-0.266 -0.703,-0.418 l -0.931,-0.266 q -0.836,-0.285 -0.836,-1.102 0,-0.494 0.304,-0.76 0.323,-0.266 0.988,-0.266 h 10.146 q 0.684,0 0.988,0.266 0.323,0.266 0.323,0.76 0,0.817 -0.855,1.102 l -0.912,0.266 q -0.475,0.152 -0.722,0.418 -0.228,0.266 -0.228,0.703 z" fill="#fbf8f2"/>
   </g>
-  <g stroke-linecap="round" stroke-width="4">
-    <path d="M46 46V36" stroke="#fbf8f2"/>
-    <path d="M53 46V24" stroke="#e0b14a"/>
-  </g>
+  <!-- badge: a green gap ring separates it from the H -->
+  <circle cx="46" cy="46" r="16" fill="#0f6b5c"/>
+  <circle cx="46" cy="46" r="13" fill="#fbf8f2" stroke="#c8901c" stroke-width="2"/>
+  <rect x="42.6" y="36.6" width="6.8" height="11" rx="3.4" fill="#0f6b5c"/>
+  <path d="M39.6 44.6a6.4 6.4 0 0 0 12.8 0" fill="none" stroke="#0f6b5c" stroke-width="2" stroke-linecap="round"/>
+  <path d="M46 51v3.4M42.8 54.6h6.4" fill="none" stroke="#0f6b5c" stroke-width="2" stroke-linecap="round"/>
 </svg>
