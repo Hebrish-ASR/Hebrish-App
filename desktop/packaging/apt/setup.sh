@@ -1,11 +1,11 @@
 #!/bin/sh
 # Add the Hebrish APT repository and install Hebrish apps (Ubuntu 26.04, amd64).
-#   curl -fsSL https://cdn.hebrish.app/apt/setup.sh | sudo sh
+#   curl -fsSL https://ppa.hebrish.app/setup.sh | sudo sh
 # With no package named and a terminal, it asks which components to install (default: Hebrish and
 # its companion ASR Mic Tuner, 2026-11-29); with no terminal it installs both. Name packages to skip the question:
-#   curl -fsSL https://cdn.hebrish.app/apt/setup.sh | sudo sh -s hebrish
-#   curl -fsSL https://cdn.hebrish.app/apt/setup.sh | sudo sh -s asr-mic-tuner
-#   curl -fsSL https://cdn.hebrish.app/apt/setup.sh | sudo sh -s meorav    (the Meorav TTS test app, 2026-11-09)
+#   curl -fsSL https://ppa.hebrish.app/setup.sh | sudo sh -s hebrish
+#   curl -fsSL https://ppa.hebrish.app/setup.sh | sudo sh -s asr-mic-tuner
+#   curl -fsSL https://ppa.hebrish.app/setup.sh | sudo sh -s meorav    (the Meorav TTS test app, 2026-11-09)
 # Source: https://github.com/Hebrish-ASR/Hebrish-App/blob/main/desktop/packaging/apt/setup.sh
 set -eu
 PKGS="$*"
@@ -33,7 +33,7 @@ for p in $PKGS; do
 done
 FPR=4745D63577C81400DBB743DFDBD1F5A22CA1B27B
 KEYRING=/etc/apt/keyrings/hebrish-archive-keyring.gpg
-[ "$(id -u)" = 0 ] || { echo "Run as root: curl -fsSL https://cdn.hebrish.app/apt/setup.sh | sudo sh" >&2; exit 1; }
+[ "$(id -u)" = 0 ] || { echo "Run as root: curl -fsSL https://ppa.hebrish.app/setup.sh | sudo sh" >&2; exit 1; }
 [ "$(dpkg --print-architecture)" = amd64 ] || { echo "Hebrish is packaged for amd64 only." >&2; exit 1; }
 . /etc/os-release
 if [ "${ID:-}" != ubuntu ] || [ "${VERSION_ID:-}" != 26.04 ]; then
@@ -42,14 +42,14 @@ fi
 command -v curl >/dev/null || { apt-get update -q && apt-get install -y -q curl; }
 command -v gpg >/dev/null || apt-get install -y -q gpg
 tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT
-curl -fsSL https://cdn.hebrish.app/apt/hebrish-archive-keyring.gpg -o "$tmp"
+curl -fsSL https://ppa.hebrish.app/hebrish-archive-keyring.gpg -o "$tmp"
 gpg --show-keys --with-colons "$tmp" | grep -q "^fpr:*$FPR:" || { echo "Keyring fingerprint mismatch; not installing." >&2; exit 1; }
 install -d -m 0755 /etc/apt/keyrings
 install -m 0644 "$tmp" "$KEYRING"
 # Byte-identical to the conffile the package ships, so installing it raises no conffile prompt.
 cat > /etc/apt/sources.list.d/hebrish.sources <<'SRC'
 Types: deb
-URIs: https://cdn.hebrish.app/apt
+URIs: https://ppa.hebrish.app
 Suites: stable
 Components: main
 Architectures: amd64

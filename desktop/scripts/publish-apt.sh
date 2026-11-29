@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publish .debs to the Hebrish APT repository (https://cdn.hebrish.app/apt, R2 bucket hebrish-cdn,
+# Publish .debs to the Hebrish APT repository (https://ppa.hebrish.app, a 302 from the website project to https://cdn.hebrish.app/apt; R2 bucket hebrish-cdn,
 # prefix apt/) and re-sign it:   scripts/publish-apt.sh dist/hebrish_0.6.2-1_amd64.deb
 # Any package from the Hebrish apps goes in the same repo (2026-11-09: hebrish, and meorav from
 # Hebrish-ASR/Meorav-App desktop/); each lives in pool/main/<first letter>/<package>/.

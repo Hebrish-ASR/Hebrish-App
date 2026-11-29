@@ -641,7 +641,7 @@ plus the `input` group (Flatpak) or classic confinement (Snap), so neither gains
 | Signing key | RSA 4096, no expiry, no passphrase, UID `Hebrish APT Repository <info@hebrish.app>` (project identity, no personal name), fingerprint `4745D63577C81400DBB743DFDBD1F5A22CA1B27B` |
 | Private key | 1Password "Hebrish APT signing key" (`htiwosgw63aj7hjlsteawbe6ua`), vault "API Keys & Programmatic", field `private_key` (armored); `op` returns it wrapped in quotes, the script strips them |
 | Public key | `packaging/apt/hebrish-archive-keyring.{gpg,asc}`, published at `apt/hebrish-archive-keyring.{gpg,asc}` |
-| Setup | `packaging/apt/setup.sh`, published at `apt/setup.sh`: `curl -fsSL https://cdn.hebrish.app/apt/setup.sh \| sudo sh` (checks the key fingerprint, writes the sources file, installs) |
+| Setup | `packaging/apt/setup.sh`, published at `apt/setup.sh`: `curl -fsSL https://ppa.hebrish.app/setup.sh \| sudo sh` (was `cdn.hebrish.app/apt/setup.sh`, which still works) (checks the key fingerprint, writes the sources file, installs) |
 | Publish | `with-secrets scripts/publish-apt.sh <deb>…` (no argument: re-sign what is in the pool) |
 | Packages | `hebrish` (this repo) and, since 2026-11-09, `meorav` (Meorav TTS test app, `Hebrish-ASR/Meorav-App` `desktop/`). The script accepts only the names in its `KNOWN` list |
 
@@ -668,6 +668,14 @@ plus the `input` group (Flatpak) or classic confinement (Snap), so neither gains
 - **Other packages don't enrol themselves.** Only `hebrish` ships `hebrish.sources` and the keyring
   (conffiles; dpkg refuses two packages owning one path), so `setup.sh` takes a package name:
   `curl -fsSL https://cdn.hebrish.app/apt/setup.sh | sudo sh -s meorav`.
+- **ppa.hebrish.app (2026-11-29, 1.052):** the public URL of the repo. DNS: Cloudflare CNAME `ppa` → `cname.vercel-dns.com` (not proxied),
+  domain added to Vercel project `hebrish-app` (the website); the website's `vercel.json` sends `ppa.hebrish.app/<path>` with a **302** to
+  `https://cdn.hebrish.app/apt/<path>` and `/` to `hebrish.app/download#ubuntu`. Files still live only in R2 `hebrish-cdn/apt/`; `publish-apt.sh` is unchanged.
+  apt follows the redirect and verifies the signature as before: checked with a temporary sources file `URIs: https://ppa.hebrish.app` and
+  `apt-get update` into its own lists dir (InRelease and Packages fetched, signed by the Hebrish key). `hebrish.sources` (conffile) and
+  `setup.sh` name ppa.hebrish.app from 1.052; an unmodified conffile is replaced on upgrade, and machines still on the old URL keep working,
+  so the cdn path must never move. Why not an R2 custom domain: it maps a bucket root, the repo is under `apt/`, and a path rewrite needs a
+  Cloudflare Transform Rule the gateway token can't create. A straight R2 domain (its own bucket or a rule) would remove the Vercel hop later.
 - **Components (2026-11-29, 1.051):** with no package named, `setup.sh` asks on `/dev/tty` (it works under
   `curl | sudo sh`, whose stdin is the script): 1) Hebrish and ASR Mic Tuner (default), 2) Hebrish only,
   3) ASR Mic Tuner only. No terminal: both. Packages may also be named (`sudo sh -s hebrish`). Checked by

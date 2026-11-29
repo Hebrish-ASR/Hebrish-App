@@ -1,5 +1,5 @@
 Types: deb
-URIs: https://cdn.hebrish.app/apt
+URIs: https://ppa.hebrish.app
 Suites: stable
 Components: main
 Architectures: amd64

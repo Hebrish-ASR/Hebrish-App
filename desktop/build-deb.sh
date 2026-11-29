@@ -52,7 +52,7 @@ install -m644 packaging/debian/70-$PKG-uinput.rules "$ROOT/usr/lib/udev/rules.d/
 install -m644 README.md packaging/debian/README.Debian "$ROOT/usr/share/doc/$PKG/"
 install -m644 LICENSE "$ROOT/usr/share/doc/$PKG/copyright"
 install -m755 packaging/debian/postinst "$ROOT/DEBIAN/"
-# 0.6.2: the package enrols the machine in the APT repo (cdn.hebrish.app/apt), as Chrome and
+# 0.6.2: the package enrols the machine in the APT repo (ppa.hebrish.app since 1.052; cdn.hebrish.app/apt before), as Chrome and
 # VS Code do, so a .deb installed by hand still gets updates. Both files are conffiles: a user
 # who deletes the sources file keeps it deleted across upgrades, `apt remove` keeps the pair
 # (so apt update keeps working), and purge removes both. The keyring is in /etc/apt/keyrings,
