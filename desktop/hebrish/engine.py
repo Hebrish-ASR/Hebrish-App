@@ -14,7 +14,16 @@ from .audio import SAMPLE_RATE
 
 log = logging.getLogger(__name__)
 
-PIECE_S = 10          # long takes are decoded in pieces of ~10 s or more, cut at a pause (live_cut)
+PIECE_S = 10          # live insertion: pieces of ~10 s or more while recording, cut at a pause (live_cut)
+# Whole files and whole takes (split_points: the Transcription tab, the local API, Benchmarks, the Hebrish
+# server) are decoded in pieces of ~60 s or more, cut at a pause, forced by FILE_PIECE_S + LIVE_FORCE_S.
+# Up to 1.049 they used PIECE_S, and each ~10-25 s piece came back as its own sentences: on a 40-minute
+# voice note (Sabich v6.0 int8, 2026-11-29) 90 sentence ends fell on a function word ("but.", "the.")
+# with 10 s pieces, 28 with 30 s, 14 with 60 s, 13 with 120 s; 60 s ran as fast as 10 s (10.4x vs 9.9x
+# realtime on 3 threads) at the same peak memory, and longer pieces were slower. fp32 instead of int8 changed nothing at 120 s.
+# The int8 export fails above ~200 s per decode (2,513 encoder frames), so the 75 s maximum is safe.
+# Measured: docs/maintaining.md, "File pieces".
+FILE_PIECE_S = 60
 MIN_TAKE_S = 0.3
 # Without trailing silence the model drops the end of the audio: with <0.6 s after the
 # last word it lost a whole final sentence (measured 2026-10-18, v4). Releasing
@@ -218,9 +227,9 @@ def split_points(x: np.ndarray) -> list[tuple[int, int]]:
     pause cuts lost 9 (2026-10-21, docs/maintaining.md, "Live insertion")."""
     n, sr = len(x), SAMPLE_RATE
     out, start = [], 0
-    while n - start > (PIECE_S + LIVE_FORCE_S) * sr:
-        end = start + PIECE_S * sr
-        while (cut := live_cut(x[start:end], PIECE_S)) is None:
+    while n - start > (FILE_PIECE_S + LIVE_FORCE_S) * sr:
+        end = start + FILE_PIECE_S * sr
+        while (cut := live_cut(x[start:end], FILE_PIECE_S)) is None:
             end += sr // 2
         out.append((start, start + cut))
         start += cut

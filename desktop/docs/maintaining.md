@@ -372,6 +372,34 @@ each part works there:
 - `libayatana-appindicator is deprecated` is printed at startup. It is harmless: the GIR
   binding for the -glib replacement isn't packaged on Ubuntu yet (I).
 
+## File pieces (1.050, 2026-11-29)
+
+Whole files and whole takes (`split_points`: the Transcription tab, the local API, Benchmarks and the Hebrish
+server, which runs this package) are cut at a pause into pieces of about 60 s (`FILE_PIECE_S`), forced at
+75 s. Live insertion keeps `PIECE_S` = 10 s, because there the text has to arrive while you talk. Android's
+file transcription follows the same rule (`Recorder.FilePieces`).
+
+Why (V, measured). One 40-minute spontaneous voice note, Sabich v6.0 int8, sherpa-onnx on 4 CPU cores, 3
+threads, through `tm.run` with Silero VAD at 60. No reference transcript, so this counts sentence ends that
+fall on a function word ("but.", "the.", "that."): each one is a full stop the model put at a mid-sentence
+pause because the piece ended there.
+
+| File pieces | Pieces | Function-word stops | Sentences | Realtime | Peak RSS |
+|---|---|---|---|---|---|
+| 10 s (up to 1.049) | 325 | 90 | 379 | 9.9x | 2.6 GB |
+| 30 s | 83 | 28 | 227 | 10.8x | 2.1 GB |
+| **60 s** | 40 | **14** | 183 | 10.4x | 2.6 GB |
+| 120 s | 20 | 13 | 171 | 7.6x | 2.7 GB |
+| 170 s | 14 | 13 | 173 | 8.4x | 3.7 GB |
+| 120 s, fp32 export | 20 | 14 | 195 | 8.4x | 4.4 GB |
+
+Word choice moved too: 60 s pieces agree better with a full-attention GPU decode of 600 s chunks (4.3% of
+words differ vs 6.1% for 10 s pieces). Beyond 60 s nothing improves and decoding slows. fp32 is no better
+than int8 once pieces are long, so the int8 build stays. The int8 export cannot decode more than about
+200 s at once (an Add-node broadcast error at 2,513 encoder frames), so the 75 s maximum is safe. The cut
+is still live_cut's (longest quiet run in the last 6 s, never in the lead-in, a forced cut only after 15 s
+with no pause), so the 0.4.0 lesson (pause cuts, not quietest-100-ms cuts every 30 s) still holds.
+
 ## Releasing
 
 1. Write `../.github/desktop-release-notes.md` (first line `**<ver>: …**`).

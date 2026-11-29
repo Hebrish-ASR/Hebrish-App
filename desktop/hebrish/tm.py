@@ -33,7 +33,7 @@ def run(engine, samples, mode: str, *, vad: bool, cancel=None, tidy_id: str | No
     failure (then body is Time-based), tidied the cleanup.Result when clean-up ran."""
     words = dictionary.load()
     fix = dictionary.compile(words)                  # personal dictionary, as in dictation
-    # pieces are ~10-25 s; Time-based starts a paragraph every ~30 s of audio. With the Paragraph
+    # pieces are ~60-75 s (engine.FILE_PIECE_S, 1.050), so Time-based (a paragraph every ~30 s) gives one per piece. With the Paragraph
     # model they are joined with spaces until the end.
     pieces = paragraphs.Pieces(PARAGRAPH_S * audio.SAMPLE_RATE)
     for text in engine.transcribe_chunks(samples, cancel, vad=vad):
