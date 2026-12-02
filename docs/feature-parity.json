@@ -227,7 +227,7 @@
         "evidence": "desktop/hebrish/audio.py default_input_name",
         "verified": false
       },
-      "notes": "Windows: PortAudio's default input name; Linux asks pactl."
+      "notes": "Windows: PortAudio's default input name; Linux asks pactl. Android (unreleased, 2026-12-02): while recording, the keyboard's status line adds 'in use: <routed mic> · <dB>' (the mic Android actually records from and the raw input peak of the last second, '· raw' with mic tuning off), as desktop 1.053's In use line."
     },
     {
       "id": "mic-preferences",
@@ -884,6 +884,27 @@
         "verified": false
       },
       "notes": "Daniel, 2026-11-15. Tray warning plus status line; the take keeps recording."
+    },
+    {
+      "id": "mic-tuning",
+      "group": "recording",
+      "name": "Mic tuning for dictation: high-pass, speech-gated auto gain, limiter (optional noise reduction) on the audio before the model; options with Reset to defaults; too-quiet warning",
+      "android": {
+        "status": "present",
+        "since": "unreleased",
+        "evidence": "android/core/src/main/java/app/hebrish/core/MicChain.kt (Processor, QuietWatch); Recorder.kt tuning/onQuiet; app ControlsActivity.tuning; tests MicChainTest",
+        "verified": false
+      },
+      "ubuntu": {
+        "status": "present",
+        "since": "1.051",
+        "evidence": "companion app ASR Mic Tuner (PipeWire virtual mic 'ASR Mic', asrmictuner/engine.py, watch.py); desktop/hebrish/mics.py ASR Mic detection, In use line and warning (1.053)"
+      },
+      "windows": {
+        "status": "missing",
+        "evidence": "ASR Mic Tuner is PipeWire only"
+      },
+      "notes": "2026-12-02. Android has no third-party virtual microphone, so the chain runs inside the app (keyboard, floating mic, Try it; not Transcription Mode, which keeps its manual gain). Defaults: the desktop 'Dictation standard, low CPU' chain without RNNoise (not in the Android build): high-pass 80 Hz 24 dB/oct, auto gain to -10 dBFS speech peaks (max +24 dB, -12 dB), limiter -3 dBFS; UNPROCESSED source where the phone reports support (not Bluetooth), else VOICE_RECOGNITION; no Android AGC; noise reduction off, 'light' = Android's NoiseSuppressor. Quiet warning: desktop watch.py rule (3 min of recording, 20 s of speech, p95 speech peak 6 dB under -18 dBFS, once per 30 min), judged after the chain. Desktop runs the chain in a separate app; Android has it built in."
     },
     {
       "id": "auto-enter",
@@ -1621,7 +1642,8 @@
     "android": [
       "Transcriber passes the catalogue feature_dim (0.7.0 passes 80 and relies on the model metadata; no behaviour change)",
       "Disfluency chop (B-38)",
-      "Transcription Mode Paragraphs setting (B-44a)"
+      "Transcription Mode Paragraphs setting (B-44a)",
+      "Mic tuning: in-app high-pass, auto gain, limiter, UNPROCESSED source, options, too-quiet warning, in-use line (2026-12-02)"
     ],
     "desktop": [
       "Disfluency chop (B-38)",

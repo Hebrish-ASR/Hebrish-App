@@ -6,6 +6,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.audiofx.NoiseSuppressor
 
 /**
  * 16 kHz mono capture into memory. The model is offline (whole-utterance), so audio is
@@ -35,6 +36,12 @@ class Recorder(
      * the wrong one, so nothing usable reaches the model. Capture carries on.
      */
     private val onSilence: (() -> Unit)? = null,
+    /**
+     * Mic tuning's too-quiet warning ([MicChain.QuietWatch], desktop ASR Mic Tuner's watch.py rule):
+     * called on the capture thread with the judged speech-peak level (dBFS) when it fires. Null: this
+     * recorder doesn't feed the watch.
+     */
+    private val onQuiet: ((Float) -> Unit)? = null,
 ) {
     companion object {
         // The sherpa-onnx export uses full attention, so memory grows with length; keep takes short.
@@ -207,6 +214,29 @@ class Recorder(
      */
     @Volatile var preferredDevice: AudioDeviceInfo? = null
 
+    /**
+     * Mic tuning for the next [start] (2026-12-02, [MicChain]); null records as before (VOICE_RECOGNITION,
+     * nothing applied). Set by the app's Mic.prepare from the saved settings.
+     */
+    @Volatile var tuning: MicChain.Settings? = null
+
+    /** Ask for the UNPROCESSED source (the phone supports it and the mic isn't Bluetooth); set with [tuning]. */
+    @Volatile var unprocessed = false
+
+    /** The take is recording from UNPROCESSED (known once [start] has run). */
+    @Volatile var unprocessedInUse = false
+        private set
+
+    /** Loudest raw input peak of the last second, dBFS, before tuning: the keyboard's level readout. */
+    @Volatile var inputDb = -120f
+        private set
+
+    private var chain: MicChain.Processor? = null
+    private var recentPeaks = IntArray(10)
+    private var recentAt = 0
+    private var blockPeak = 0
+    private var blockLen = 0
+
     /** The microphone capture is actually using, known once [start] has run; null before or if unknown. */
     @Volatile var routedDevice: AudioDeviceInfo? = null
         private set
@@ -227,10 +257,17 @@ class Recorder(
         val rate = Transcriber.SAMPLE_RATE
         if (samples >= rate * maxSeconds) return onLimit()
         val minBuf = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        val record = AudioRecord(
-            MediaRecorder.AudioSource.VOICE_RECOGNITION, rate,
-            AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, rate),
-        )
+        fun open(source: Int) = AudioRecord(source, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, rate))
+        val tune = tuning?.takeIf { it.on }
+        // Mic tuning: UNPROCESSED where the phone has it, so the chain starts from the plain signal; a phone
+        // that refuses it at open time falls back to VOICE_RECOGNITION.
+        val raw = if (tune != null && unprocessed && Build.VERSION.SDK_INT >= 24) {
+            open(MediaRecorder.AudioSource.UNPROCESSED).let {
+                if (it.state == AudioRecord.STATE_INITIALIZED) it else { it.release(); null }
+            }
+        } else null
+        unprocessedInUse = raw != null
+        val record = raw ?: open(MediaRecorder.AudioSource.VOICE_RECOGNITION)
         // API checks keep this compiling for Hebrish Keyboard (minSdk 21); the app is minSdk 28.
         // An AudioRecord that couldn't get the mic is STATE_UNINITIALIZED, and startRecording() on
         // it throws. Up to 0.7.0 `running` was set first and stayed true after that throw, so a later
@@ -249,6 +286,17 @@ class Recorder(
         }
         running = true
         if (Build.VERSION.SDK_INT >= 24) routedDevice = record.routedDevice
+        // Never AutomaticGainControl: the chain's auto gain is the only one. NoiseSuppressor only on request.
+        val ns = if (tune != null && tune.noiseReduction > 0 && NoiseSuppressor.isAvailable())
+            runCatching { NoiseSuppressor.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
+        val key = MicChain.deviceKey(routedDevice ?: preferredDevice)
+        chain = when {
+            tune == null -> null
+            chain?.key == key && chain?.settings == tune -> chain   // resume: keep the take's state
+            else -> MicChain.Processor(tune, key)
+        }
+        val proc = chain
+        val warnQuiet = onQuiet != null && tuning?.quietWarning == true
         thread = Thread {
             val buf = ShortArray(rate / 10)
             try {
@@ -265,6 +313,13 @@ class Recorder(
                         break
                     }
                     if (n == 0) continue
+                    var rawPeak = 0
+                    for (k in 0 until n) rawPeak = maxOf(rawPeak, kotlin.math.abs(buf[k].toInt()))
+                    recentPeaks[recentAt] = rawPeak
+                    recentAt = (recentAt + 1) % recentPeaks.size
+                    inputDb = MicChain.db((recentPeaks.maxOrNull() ?: 0) / 32768f)
+                    proc?.process(buf, n)
+                    if (warnQuiet) quietBlocks(buf, n, key)
                     val chunk = buf.copyOf(n)
                     synchronized(chunkLock) { chunks.add(chunk) }
                     samples += n
@@ -276,7 +331,8 @@ class Recorder(
                         sum += v.toDouble() * v
                     }
                     onLevel(peak / 32768f)
-                    if (samples - n >= rate * SilenceGuard.SKIP_SECONDS) loudest = maxOf(loudest, peak)
+                    // The raw input, not the tuned output: auto gain must not hide a dead mic.
+                    if (samples - n >= rate * SilenceGuard.SKIP_SECONDS) loudest = maxOf(loudest, rawPeak)
                     if (onSilence != null && !silenceWarned && SilenceGuard.silent(samples, loudest)) {
                         silenceWarned = true
                         onSilence.invoke()
@@ -288,10 +344,23 @@ class Recorder(
                     }
                 }
             } finally {
+                ns?.release()
                 record.stop()
                 record.release()
             }
         }.apply { start() }
+    }
+
+    /** Feeds the tuned audio's 25 ms block peaks to [MicChain.QuietWatch]. Capture thread. */
+    private fun quietBlocks(buf: ShortArray, n: Int, key: String) {
+        for (k in 0 until n) {
+            blockPeak = maxOf(blockPeak, kotlin.math.abs(buf[k].toInt()))
+            if (++blockLen == MicChain.BLOCK) {
+                val warn = MicChain.QuietWatch.shared.block(key, MicChain.db(blockPeak / 32768f), System.currentTimeMillis())
+                blockPeak = 0; blockLen = 0
+                if (warn != null) onQuiet?.invoke(warn)
+            }
+        }
     }
 
     /** Called on the capture thread after each chunk: cuts at a pause, or hard-cuts a long run. */
@@ -384,5 +453,8 @@ class Recorder(
         silentSamples = 0
         loudest = 0
         silenceWarned = false
+        chain = null
+        recentPeaks = IntArray(10)
+        inputDb = -120f
     }
 }

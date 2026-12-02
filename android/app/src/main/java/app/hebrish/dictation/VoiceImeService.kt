@@ -22,6 +22,7 @@ import android.widget.Button
 import android.widget.ImageButton
 import android.widget.ProgressBar
 import android.widget.Toast
+import kotlin.math.roundToInt
 import android.widget.TextView
 
 /**
@@ -482,6 +483,7 @@ class VoiceImeService : InputMethodService() {
             onSegment = { d.add(it) },
             segmentMaxSeconds = if (live) LiveDraft.PHRASE_CAP_SECONDS else Recorder.Segmenting.MAX_SECONDS,
             onSilence = { main.post { if (state == State.RECORDING) Toast.makeText(this, R.string.silence_guard, Toast.LENGTH_LONG).show() } },
+            onQuiet = { db -> main.post { Toast.makeText(this, getString(R.string.mic_too_quiet, db.roundToInt()), Toast.LENGTH_LONG).show() } },
         )
         Mic.prepare(this, r)
         try {
@@ -929,13 +931,25 @@ class VoiceImeService : InputMethodService() {
     }
     private var flashing = false
 
+    /**
+     * " · in use: USB Yealink · -22 dB": the mic Android actually records from (routedDevice, not the one asked
+     * for, which the chip shows) and the raw input peak of the last second, as desktop 1.053's "in use" line.
+     * "· raw" when mic tuning is off. Empty until the route is known.
+     */
+    private fun inUse(): String {
+        val r = recorder ?: return ""
+        val d = r.routedDevice ?: return ""
+        val tuned = r.tuning?.on == true
+        return getString(if (tuned) R.string.mic_in_use else R.string.mic_in_use_raw, Mic.shortLabel(this, d), r.inputDb.roundToInt())
+    }
+
     private fun setLevel(l: Float) {
         if (!::level.isInitialized) return
         level.scaleX = (l * 4f).coerceIn(0.02f, 1f)
         val secs = recorder?.seconds ?: return
         if (state == State.RECORDING && secs != shownSeconds && !flashing) {
             shownSeconds = secs
-            status.text = listening(secs)
+            status.text = listening(secs) + inUse()
         }
     }
 

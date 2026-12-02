@@ -129,6 +129,10 @@ object Mic {
         val d = preferred(ctx)
         r.preferredDevice = d
         if (d != null && isBluetooth(d)) route(ctx, d)
+        // Mic tuning (2026-12-02, MicChain): read at every start, so a settings change applies from the next take
+        // or resume. UNPROCESSED not for Bluetooth: its SCO route is set up for the voice sources (assumed, untested).
+        r.tuning = app.hebrish.core.MicChain.settings(ctx)
+        r.unprocessed = (d == null || !isBluetooth(d)) && app.hebrish.core.MicChain.unprocessedSupported(ctx)
     }
 
     /** Opens the Bluetooth link for [d] when it needs one (Transcription Mode's own mic choice). */

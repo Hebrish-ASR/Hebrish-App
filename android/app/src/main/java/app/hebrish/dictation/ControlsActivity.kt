@@ -9,6 +9,7 @@ import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import app.hebrish.core.MicChain
 
 /**
  * Sound, microphone and buttons (0.6.0): pips and buzzes for start / stop / retake / discard
@@ -32,6 +33,47 @@ class ControlsActivity : Page(), SharedPreferences.OnSharedPreferenceChangeListe
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = renderMics()
     }
 
+    /**
+     * Mic tuning (2026-12-02, [MicChain]): on/off and the quiet warning up front, the chain's parameters
+     * under Advanced, and Reset to defaults (the desktop's "Dictation standard, low CPU" less RNNoise).
+     */
+    private fun tuning() {
+        val s = MicChain.settings(this)
+        heading(R.string.tuning_title)
+        text(R.string.tuning_body)
+        switch(R.string.tuning_on, { MicChain.settings(this).on }, { v -> MicChain.update(this) { it.copy(on = v) } })
+        small(R.string.tuning_on_hint)
+        small(if (MicChain.unprocessedSupported(this)) R.string.tuning_unprocessed_yes else R.string.tuning_unprocessed_no)
+        switch(R.string.tuning_quiet, { MicChain.settings(this).quietWarning }, { v -> MicChain.update(this) { it.copy(quietWarning = v) } })
+        small(R.string.tuning_quiet_hint)
+
+        subheading(R.string.tuning_advanced)
+        val hpfLabel = text("")
+        val hz = MicChain.HIGH_PASS_CHOICES
+        slider(0, hz.size - 1, hz.indexOf(s.highPassHz).coerceAtLeast(0), hpfLabel,
+            { getString(R.string.tuning_hpf, if (hz[it] == 0) getString(R.string.tuning_hpf_off) else getString(R.string.tuning_hpf_hz, hz[it])) },
+            { i -> MicChain.update(this) { it.copy(highPassHz = hz[i]) } })
+        switch(R.string.tuning_agc, { MicChain.settings(this).autoGain }, { v -> MicChain.update(this) { it.copy(autoGain = v) } })
+        small(R.string.tuning_agc_hint)
+        val targetLabel = text("")
+        slider(-24, -6, s.targetDb, targetLabel, { getString(R.string.tuning_target, it) },
+            { v -> MicChain.update(this) { it.copy(targetDb = v) } })
+        val maxLabel = text("")
+        slider(0, 36, s.maxGainDb, maxLabel, { getString(R.string.tuning_max_gain, it) },
+            { v -> MicChain.update(this) { it.copy(maxGainDb = v) } })
+        switch(R.string.tuning_limiter, { MicChain.settings(this).limiter }, { v -> MicChain.update(this) { it.copy(limiter = v) } })
+        val nrLabel = text("")
+        val light = getString(if (android.media.audiofx.NoiseSuppressor.isAvailable()) R.string.tuning_nr_light else R.string.tuning_nr_light_missing)
+        slider(0, 1, s.noiseReduction, nrLabel, { getString(R.string.tuning_nr, if (it == 0) getString(R.string.tuning_nr_off) else light) },
+            { v -> MicChain.update(this) { it.copy(noiseReduction = v) } })
+        small(R.string.tuning_nr_hint)
+        button(R.string.tuning_reset) {
+            MicChain.reset(this)
+            MicChain.forgetGains()
+            recreate()
+        }
+    }
+
     override fun build() {
         heading(R.string.controls_sound)
         switch(R.string.controls_beeps, { Prefs.beeps(this) }, { Prefs.setBeeps(this, it) })
@@ -50,6 +92,7 @@ class ControlsActivity : Page(), SharedPreferences.OnSharedPreferenceChangeListe
         micNow = text(top = 8)
         small(R.string.controls_mic_hint)
         micReport = text(top = 8)
+        tuning()
 
         heading(R.string.controls_buttons)
         text(R.string.controls_buttons_body)

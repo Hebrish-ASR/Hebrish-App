@@ -2553,3 +2553,82 @@ the usual speech level (prefs `usual_speech_level`, a running mean of `speechLev
 English takes only, `learnLevel` from `TakeDecoder.heard`); `TakeDecoder.background` uses it until the take has a level of
 its own. One value for all mics (desktop keeps one per mic). `FAINT_LOUD_FRAMES` 3 to 4 (0.08 s), as desktop. Measured on
 desktop recordings only; compiled in CI, not tried on a phone.
+
+## Mic tuning: the phone's ASR Mic (unreleased, 2026-12-02)
+
+The desktop gets its dictation chain from the companion ASR Mic Tuner: a PipeWire virtual mic, "ASR Mic", running
+high-pass → noise reduction → auto gain → limiter, plus a too-quiet alert (desktop 1.051 and 1.053, which added the
+"In use" line and a warning when dictation is not on ASR Mic). Android has no API for a third-party virtual
+microphone, so the same idea runs inside the app, on the PCM `Recorder` captures, before it reaches the model. That
+covers the voice keyboard, the floating mic and Try it, so every app dictated into.
+
+**Where:** `core/.../MicChain.kt` (settings, `Processor`, `Gate`, `QuietWatch`); `Recorder` (`tuning`, `unprocessed`,
+`onQuiet`, `inputDb`, `unprocessedInUse`); `Mic.prepare` reads the settings at every start and resume, so a change
+applies from the next take; Settings → Sound, microphone and buttons → *Mic tuning for dictation*
+(`ControlsActivity.tuning`). Tests: `app/src/test/.../MicChainTest.kt` (synthetic audio).
+
+**Defaults** (the desktop's "Dictation standard, low CPU" preset without RNNoise), prefs keys in `prefs`:
+
+| Option | Key | Default | Range |
+| --- | --- | --- | --- |
+| Tuning on | `mic_chain` | on | on / off (off = exactly the old path: `VOICE_RECOGNITION`, nothing applied) |
+| High-pass | `mic_chain_hpf` | 80 Hz | off, 60, 80, 100, 120 Hz; 4th-order Butterworth (two RBJ biquads, Q 0.5412 and 1.3066), 24 dB/octave as the desktop's "steep" |
+| Auto gain | `mic_chain_agc` | on | on / off |
+| Target | `mic_chain_target` | -10 dBFS speech peaks | -24 to -6 (desktop `CALIB_TARGET_PEAK_DB` = -10) |
+| Max gain | `mic_chain_max_gain` | +24 dB | 0 to 36 dB (cut is fixed at 12 dB, desktop `max_cut`) |
+| Limiter | `mic_chain_limiter` | on | on / off; ceiling -3 dBFS (desktop default), instant attack, 100 ms release |
+| Noise reduction | `mic_chain_nr` | off | 0 off, 1 light = Android's `NoiseSuppressor` on the record session, where `isAvailable()` |
+| Quiet warning | `mic_quiet_warning` | on | on / off (works with tuning off too, judging the raw input) |
+
+*Reset to defaults* writes these back, forgets the remembered gains and redraws the screen.
+
+**Auto gain** (`Processor.endBlock`): 25 ms blocks (desktop `CHUNK_MS`). A block is speech when its peak (after the
+high-pass, before the gain) is 12 dB over the noise (10th percentile of the last 10 s of block peaks) and over -60 dBFS:
+the desktop watcher's gate. It aims the 95th percentile of the last 10 s of speech blocks at the target, moving only
+once it is more than 3 dB off (desktop deadband) and then until within 0.5 dB, at 3 dB/s (6 dB/s when more than 8 dB
+off), and **only during speech blocks**: in a pause the gain holds, so room noise is not pumped up (the failure the
+desktop's watch.py docstring names for DSP auto gain). The first move waits for 1 s of speech. The gain reached is
+remembered per mic (type and product name) for the process, so the next take starts there. Ramped per sample across a
+block, so there is no zipper noise. The desktop's DSP autogain uses EBU R128 loudness over 30 s; a phone take is often
+5-10 s, so this judges peaks over 10 s instead (decided without asking).
+
+**Source:** with tuning on, `MediaRecorder.AudioSource.UNPROCESSED` when `AudioManager.getProperty(
+PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED)` is `"true"` (API 24+), else `VOICE_RECOGNITION`; an UNPROCESSED record that
+fails to initialise falls back to `VOICE_RECOGNITION`. Not for Bluetooth mics: their SCO route is set up for the voice
+sources (assumed, not tested). Why UNPROCESSED: the chain should start from the plain signal, not from whatever gain
+and filtering the vendor put on the voice source; the CDD asks `VOICE_RECOGNITION` to have AGC and noise suppression
+off by default, but vendors differ, and UNPROCESSED is the only source with a stated flat, unprocessed contract.
+UNPROCESSED is usually quieter, which is what the +24 dB ceiling is for.
+
+**No Android AGC or noise suppressor stacked on the chain:** the app never attaches `AutomaticGainControl` (two gain
+stages fight; the desktop's ASR Mic Tuner turned its own DSP auto gain off by default for the same reason), and attaches
+`NoiseSuppressor` only when the user picks "light". RNNoise (the desktop's light denoiser) is not in
+`android/third_party`; adding it means building it into the native lib and running it at 48 kHz (its fixed rate) or a
+resampled 16 kHz, so it is left out. The hook for it is `MicChain.Settings.noiseReduction` (level 2 = strong, unused)
+and a stage in `Processor.process` before the high-pass.
+
+**Too-quiet warning** (`QuietWatch`, `Recorder.onQuiet`, a long Toast in the keyboard and floating mic): the desktop's
+`watch.py` rule. Speech blocks (same gate) are collected over 180 s of *recording* time across takes (process-wide,
+`QuietWatch.shared`); once 180 s are recorded and they hold 20 s of speech, the 95th-percentile block peak is judged: 6
+dB or more under -18 dBFS (desktop `TARGET_LO_DB`, `quiet_margin_db`) warns once, then not for 30 minutes. Switching
+mic starts the window again. It judges the audio **after** the chain, so with auto gain on it fires only when the gain
+is at its ceiling and the voice is still short, as the desktop's alert does ("only once the gain is at the ceiling").
+
+**In use indicator:** while recording, the keyboard's status line reads "Listening… 0:12 · in use: USB Yealink · -22 dB":
+the mic Android actually records from (`Recorder.routedDevice`; the chip keeps showing the mic asked for, see 1.008)
+and the loudest raw input peak of the last second (`Recorder.inputDb`), with "· raw" while tuning is off. The wrong-mic
+warning stays `Mic.substitute` (1.018). The silence guard keeps judging the raw input, so auto gain can't hide a dead mic.
+
+**Not covered:** Transcription Mode (`Tape`) keeps `VOICE_RECOGNITION` and its own manual gain and clip lamp; it records
+lectures and meetings to a file, and two gains would conflict. `DictationPad` (Try it) gets the chain but no quiet
+warning.
+
+**Risks to check first on a phone (I):** louder takes move the absolute thresholds downstream: `Recorder.segment`'s 0.004
+RMS silence line (the noise floor tracker adapts), the noise filter's `minLoud` and the learned `usual_speech_level`
+(`VoiceDetection`). Boosted room noise in pauses (the gain holds at the speech gain) could read as voice to the noise
+filter's absolute floor. UNPROCESSED on phones whose raw mic has a large DC offset or is very quiet (the high-pass
+removes DC; +24 dB may not be enough).
+
+**Confirmed:** the DSP and the quiet rule in `MicChainTest` (synthetic tones and bursts), in CI. **Not confirmed:** not
+compiled or run on the laptop (no local builds); not tried on a phone or on real speech; whether UNPROCESSED is
+offered or used on any given phone; the effect on accuracy (no A/B yet: turn tuning off to compare).

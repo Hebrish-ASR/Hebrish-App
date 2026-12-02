@@ -764,6 +764,7 @@ class FloatingMicService : AccessibilityService(), SharedPreferences.OnSharedPre
             onLimit = { main.post { if (state == State.RECORDING) stopAndTranscribe() } },
             onSegment = { d.add(it) },
             onSilence = { main.post { if (state == State.RECORDING) Toast.makeText(this, R.string.silence_guard, Toast.LENGTH_LONG).show() } },
+            onQuiet = { db -> main.post { Toast.makeText(this, getString(R.string.mic_too_quiet, Math.round(db)), Toast.LENGTH_LONG).show() } },
         )
         Mic.prepare(this, r)
         try {
