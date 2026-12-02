@@ -34,21 +34,32 @@ def fill_combo(combo: QComboBox, cfg, setting: str) -> list[mics.Mic]:
     return found
 
 
-def in_use(cfg, setting: str = "audio_device") -> str:
-    """The "In use:" text for a mic setting."""
+def in_use(cfg, setting: str = "audio_device", found: list[mics.Mic] | None = None) -> str:
+    """The "In use:" text for a mic setting. With `found` (the connected mics) it also says when a
+    named mic isn't connected, marks ASR Mic, and adds the sound server's input volume."""
     from .. import audio
     dev = cfg[setting]
     if dev == mics.PREFERRED:
-        _, name = mics.resolve(cfg, setting)
-        return f"{name} (preferred order)" if name else "System default (no mic in your order is connected)"
-    if dev:
+        dev, name = mics.resolve(cfg, setting)
+        text = f"{name} (preferred order)" if name else "System default (no mic in your order is connected)"
+    elif dev:
         known = next((e for e in cfg["mics"].values() if e.get("device") == dev), None)
-        return mics.name(known) if known else dev
-    dev, name = mics.resolve(cfg, setting)
-    if dev:
-        return f"{name} (the system default is blocked)"
-    real = audio.default_input_name()
-    return f"{real} (system default)" if real else "System default"
+        text = mics.name(known) if known else dev
+        if found is not None and not any(m.device == dev for m in found):
+            return f"{text} (not connected: takes will fail until it is back or you pick another)"
+    else:
+        dev, name = mics.resolve(cfg, setting)
+        if dev:
+            text = f"{name} (the system default is blocked)"
+        else:
+            real = audio.default_input_name()
+            text = f"{real} (system default)" if real else "System default"
+    m = next((m for m in found or [] if dev and m.device == dev), None)
+    if m is not None and m.source == mics.ASR_MIC_SOURCE:
+        text += ", processed by ASR Mic Tuner"
+    if m is not None and m.volume:
+        text += f" · input volume {m.volume}"
+    return text
 
 
 class MicsCard(QFrame):

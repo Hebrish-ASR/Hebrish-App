@@ -1199,6 +1199,31 @@ PipeWire filter chain with an optional denoiser (RNNoise light, DeepFilterNet st
   takes that were on the quieter side), and the hallucination rate on ASR Mic. Run `scripts/hallucination_audit.py`
   in ASR-Training after a day on it.
 
+### ASR Mic made the obvious choice (2026-12-02)
+
+What went wrong: on 2026-12-02, with no USB mic attached, `audio_device` was pinned to the raw internal mic
+(`alsa_input.pci-…analog-stereo`, PipeWire input volume 20%, −42 dB) while ASR Mic was running fed by that same mic.
+Every take bypassed the Tuner's chain and auto gain and accuracy was poor all day; nothing in Hebrish said so, and
+switching by hand meant finding "ASR Mic" among seven mics in the tray list. By design the Tuner keeps the raw mic
+as the system default, so *System default* is never ASR Mic either. Fix:
+
+- `mics.asr_mic_advice(cfg, found)`: "" when ASR Mic is absent or is what a take opens (pinned, first in Preferred
+  order, or the system default); otherwise one sentence on what is used instead (raw mic, Preferred order's pick,
+  System default, or a pinned mic that isn't connected). `mics.use_asr_mic(cfg)` pins `audio_device` to ASR Mic
+  (unblocking it) and returns JSON-ready `{"ok", "device", "message"}`.
+- Tray → *Microphone*: a disabled *In use: …* line first (`ui.mics.in_use(found=…)`, which now adds
+  ", processed by ASR Mic Tuner", the source's input volume from `pactl` (`Mic.volume`), and "not connected" for
+  a pinned mic that is gone), then **Use ASR Mic (recommended for dictation)** while the advice is non-empty;
+  ASR Mic is listed first among the mics with the same suffix. `Controller.use_asr_mic` falls back to
+  `create_asr_mic` when the Tuner is installed but ASR Mic is off.
+- Dictate tab: an amber hint under the in-use line with a **Use ASR Mic** button (`Window.asr_hint`).
+- Start-up: `Controller._asr_mic_notice`, once per launch (4 s in, with the other start-up warnings).
+- `hebrish --use-asr-mic`: sends `use-asr-mic` on the single-instance socket and prints the running app's JSON
+  answer (`"running": true`); with no app running it writes the saved config (`"running": false`). Exit 0 on
+  `ok`. ASR Mic Tuner's *Use in Hebrish* calls this, so the switching logic lives only in Hebrish. An older running
+  Hebrish treats the unknown command as "show" and sends nothing back: the CLI then reports `ok: false`.
+- Tests: `tests/test_mics.py` (advice, use, volume, in-use text, tray order off-screen). Not yet run in a live session.
+
 ## Enter guard (B-50, 1.007, 2026-10-27)
 
 R-2026-10-27-1 (and R-2026-10-22-2), D-2026-10-27-02. In Claude Code a reflex Enter after Stop

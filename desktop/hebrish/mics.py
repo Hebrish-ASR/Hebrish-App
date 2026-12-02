@@ -53,6 +53,7 @@ class Mic:
     bus: str = ""           # usb | pci | bluetooth | ...
     type_guess: str = ""    # a TYPES key, from the bus and form factor
     source: str = ""        # the sound server's source name (Linux), to match the system default
+    volume: str = ""        # the sound server's input volume, e.g. "20%" ("" = unknown)
 
 
 def _hex(v) -> str:
@@ -110,8 +111,10 @@ def _from_sources(sources: list[dict], names: list[str]) -> list[Mic]:
         if not device and p.get("alsa.card") is not None:
             hw = f"(hw:{p['alsa.card']},{p.get('alsa.device', 0)})"
             device = next((n for n in names if hw in n), "")
+        vol = next(iter((s.get("volume") or {}).values()), {})
         mics.append(Mic(key, device, s.get("description") or p.get("device.product.name") or name,
-                        vid, pid, serial, bus, _guess(p), name))
+                        vid, pid, serial, bus, _guess(p), name,
+                        vol.get("value_percent", "") if isinstance(vol, dict) else ""))
     return mics
 
 
@@ -248,6 +251,50 @@ def asr_mic(found: list[Mic]) -> Mic | None:
 def asr_mic_on_cmd(noise: str = "light") -> list[str]:
     """The Tuner command that creates ASR Mic with a denoiser over the bound chain."""
     return [TUNER, "--asr-mic-on", "--noise", noise]
+
+
+def asr_mic_advice(cfg, found: list[Mic], setting: str = "audio_device") -> str:
+    """Why dictation isn't on ASR Mic although ASR Mic is running (2026-12-02: the saved mic was the raw
+    internal mic at 20% volume, so every take bypassed the Tuner's clean-up and auto gain, silently, all
+    day). "" when ASR Mic is in use, or when there is no ASR Mic to recommend."""
+    asr = asr_mic(found)
+    if asr is None:
+        return ""
+    dev, known = cfg[setting], cfg.get("mics", {})
+    if dev == asr.device:
+        return ""
+    if dev == PREFERRED:
+        m = pick(ordered(known, cfg["mic_order"]), found, known)
+        if m and m.key == asr.key:
+            return ""
+        what = name(known.get(m.key, {"label": m.label})) if m else "the system default"
+        return f"Preferred order picks {what}, not ASR Mic."
+    if not dev:
+        return "" if default_key(found) == asr.key else "System default is the raw microphone, not ASR Mic."
+    here = next((m for m in found if m.device == dev), None)
+    if here is None:
+        return f"The saved microphone ({dev}) isn't connected."
+    return (f"{name(known.get(here.key, {'label': here.label}))} is the raw microphone: it bypasses "
+            "ASR Mic's clean-up and auto gain.")
+
+
+def use_asr_mic(cfg, setting: str = "audio_device") -> dict:
+    """Point a mic setting at ASR Mic (tray, Dictate tab, `hebrish --use-asr-mic`, the Tuner's
+    "Use in Hebrish"). Unblocks it if it was blocked. JSON-ready result."""
+    found = list_mics()
+    known = cfg.get("mics", {})
+    if remember(known, found):
+        cfg.set("mics", known)
+    asr = asr_mic(found)
+    if asr is None:
+        hint = ("turn it on in ASR Mic Tuner (asr-mic-tuner --asr-mic-on)" if tuner_installed()
+                else f"install ASR Mic Tuner ({TUNER_URL})")
+        return {"ok": False, "device": cfg[setting], "message": f"ASR Mic isn't running: {hint}."}
+    if known.get(asr.key, {}).pop("blocked", None) is not None:
+        cfg.set("mics", known)
+    if cfg[setting] != asr.device:
+        cfg.set(setting, asr.device)
+    return {"ok": True, "device": asr.device, "message": "Hebrish now dictates from ASR Mic."}
 
 
 def name(entry: dict) -> str:

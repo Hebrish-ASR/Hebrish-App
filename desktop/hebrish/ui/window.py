@@ -505,7 +505,24 @@ class MainWindow(QMainWindow):
         row.addWidget(refresh)
         b.addLayout(row)
         self.mic_in_use = muted()
+        self.mic_in_use.setWordWrap(True)
         b.addWidget(self.mic_in_use)
+        # ASR Mic hint (2026-12-02): ASR Mic Tuner's processed input is running but dictation uses
+        # something else. Shown, with a one-click switch, instead of silently using the raw mic.
+        self.asr_hint = QWidget()
+        row = QHBoxLayout(self.asr_hint)
+        row.setContentsMargins(0, 0, 0, 0)
+        self.asr_hint_text = QLabel()
+        self.asr_hint_text.setWordWrap(True)
+        self.asr_hint_text.setStyleSheet("color:#b26b00; font-size: 12px;")
+        row.addWidget(self.asr_hint_text, 1)
+        btn = QPushButton("Use ASR Mic")
+        btn.setToolTip("Dictate from ASR Mic, the input ASR Mic Tuner cleans up and levels for speech recognition")
+        btn.clicked.connect(lambda: self.ctl.use_asr_mic())
+        row.addWidget(btn)
+        self.asr_hint.hide()
+        b.addWidget(self.asr_hint)
+        self._found = []
         self._fill_mics()
         self.mic.currentIndexChanged.connect(self._on_mic)
         self.meter = LevelMeter()
@@ -651,11 +668,15 @@ class MainWindow(QMainWindow):
         self.present_tab("model")
 
     def _fill_mics(self):
-        fill_combo(self.mic, self.cfg, "audio_device")
+        self._found = fill_combo(self.mic, self.cfg, "audio_device")
         self._show_mic()
 
     def _show_mic(self):
-        self.mic_in_use.setText(f"In use: {in_use(self.cfg)}")
+        from .. import mics as _mics
+        self.mic_in_use.setText(f"In use: {in_use(self.cfg, found=self._found)}")
+        advice = _mics.asr_mic_advice(self.cfg, self._found)
+        self.asr_hint_text.setText(f"{advice} ASR Mic is running and recommended for dictation.")
+        self.asr_hint.setVisible(bool(advice))
 
     def mics_changed(self):
         """Settings → Microphones changed an alias, the order or the Preferred order switch."""

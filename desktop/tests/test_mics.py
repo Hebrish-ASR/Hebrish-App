@@ -204,6 +204,10 @@ def test_tray_microphone_menu(monkeypatch):
         _asr_mic_items = Controller._asr_mic_items
         create_asr_mic = Controller.create_asr_mic
         _run_detached = Controller._run_detached
+        use_asr_mic = Controller.use_asr_mic
+
+        def notify(self, *a, **k):
+            pass
 
         def __init__(self):
             self.cfg = Cfg(audio_device="", tm_audio_device="", mics={}, mic_order=[])
@@ -242,3 +246,108 @@ def test_asr_mic_found_by_source_name():
     closed = mics.Mic("name:asr-mic-tuner.asr-mic", "", "ASR Mic", source=mics.ASR_MIC_SOURCE)
     assert mics.asr_mic([raw, closed]) is None
     assert mics.asr_mic_on_cmd() == ["asr-mic-tuner", "--asr-mic-on", "--noise", "light"]
+
+
+# ASR Mic made obvious (2026-12-02: dictation ran all day from the raw internal mic at 20% volume while
+# ASR Mic was running, and nothing said so).
+ASR = {"name": "asr-mic-tuner.asr-mic", "description": "ASR Mic",
+       "volume": {"mono": {"value_percent": "100%"}}, "properties": {"media.class": "Audio/Source"}}
+LAPTOP_20 = dict(LAPTOP, volume={"front-left": {"value_percent": "20%"}, "front-right": {"value_percent": "20%"}})
+NAMES_ASR = NAMES + [ASR["name"]]
+
+
+def test_volume_is_read_from_the_source():
+    raw, asr = mics._from_sources([LAPTOP_20, ASR], NAMES_ASR)
+    assert (raw.volume, asr.volume, asr.source) == ("20%", "100%", mics.ASR_MIC_SOURCE)
+
+
+def test_asr_mic_advice(monkeypatch):
+    found = mics._from_sources([LAPTOP_20, ASR], NAMES_ASR)
+    cfg = Cfg(audio_device=LAPTOP["name"], mics={}, mic_order=[])
+    mics.remember(cfg["mics"], found)
+    assert "raw microphone" in mics.asr_mic_advice(cfg, found)
+    assert mics.asr_mic_advice(cfg, found[:1]) == ""                      # no ASR Mic: nothing to say
+    cfg["audio_device"] = ASR["name"]
+    assert mics.asr_mic_advice(cfg, found) == ""
+    cfg["audio_device"] = "alsa_input.usb-gone"
+    assert "isn't connected" in mics.asr_mic_advice(cfg, found)
+    monkeypatch.setattr(mics, "_default_source", lambda: LAPTOP["name"])
+    cfg["audio_device"] = ""
+    assert "System default" in mics.asr_mic_advice(cfg, found)
+    monkeypatch.setattr(mics, "_default_source", lambda: ASR["name"])
+    assert mics.asr_mic_advice(cfg, found) == ""
+    cfg.update(audio_device=mics.PREFERRED, mic_order=[found[0].key, found[1].key])
+    assert "Preferred order picks Laptop internal mic" in mics.asr_mic_advice(cfg, found)
+    cfg["mic_order"].reverse()
+    assert mics.asr_mic_advice(cfg, found) == ""
+
+
+def test_use_asr_mic(monkeypatch):
+    found = mics._from_sources([LAPTOP_20, ASR], NAMES_ASR)
+    monkeypatch.setattr(mics, "list_mics", lambda: found)
+    cfg = Cfg(audio_device=LAPTOP["name"], mics={}, mic_order=[])
+    mics.remember(cfg["mics"], found)
+    cfg["mics"][found[1].key]["blocked"] = True
+    res = mics.use_asr_mic(cfg)
+    assert res["ok"] and cfg["audio_device"] == ASR["name"] and not mics.blocked(cfg["mics"], found[1].key)
+    monkeypatch.setattr(mics, "list_mics", lambda: found[:1])
+    monkeypatch.setattr(mics, "tuner_installed", lambda: True)
+    res = mics.use_asr_mic(cfg)
+    assert not res["ok"] and "--asr-mic-on" in res["message"]
+
+
+def test_in_use_names_volume_asr_mic_and_missing(monkeypatch):
+    pytest.importorskip("PySide6")
+    from hebrish.ui.mics import in_use
+    found = mics._from_sources([LAPTOP_20, ASR], NAMES_ASR)
+    cfg = Cfg(audio_device=LAPTOP["name"], mics={}, mic_order=[])
+    mics.remember(cfg["mics"], found)
+    assert in_use(cfg, found=found) == "Laptop internal mic · input volume 20%"
+    cfg["audio_device"] = ASR["name"]
+    assert in_use(cfg, found=found) == "ASR Mic, processed by ASR Mic Tuner · input volume 100%"
+    cfg["audio_device"] = "alsa_input.usb-gone"
+    assert "not connected" in in_use(cfg, found=found)
+
+
+def test_tray_menu_puts_asr_mic_first(monkeypatch):
+    pytest.importorskip("PySide6")
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QMenu
+    QApplication.instance() or QApplication([])
+    from hebrish.ui.app import Controller
+    found = mics._from_sources([LAPTOP_20, ASR], NAMES_ASR)
+    monkeypatch.setattr(mics, "list_mics", lambda: found)
+
+    class Win:
+        def mics_changed(self):
+            pass
+
+    class Ctl:
+        _build_mic_menu = Controller._build_mic_menu
+        _mics_changed = Controller._mics_changed
+        set_mic = Controller.set_mic
+        _asr_mic_items = Controller._asr_mic_items
+        use_asr_mic = Controller.use_asr_mic
+        monitor = type("M", (), {"active": False})()
+
+        def __init__(self):
+            self.cfg = Cfg(audio_device=LAPTOP["name"], tm_audio_device="", mics={}, mic_order=[])
+            self.win = Win()
+
+        def notify(self, *a, **k):
+            pass
+
+    ctl = Ctl()
+    menu = QMenu()
+    ctl._build_mic_menu(menu)
+    menu.aboutToShow.emit()
+    texts = [a.text() for a in menu.actions() if a.text()]
+    assert texts[0] == "In use: Laptop internal mic · input volume 20%"
+    assert texts[1] == "Use ASR Mic (recommended for dictation)"
+    assert texts.index("ASR Mic (recommended for dictation)") < texts.index("Laptop internal mic")
+    next(a for a in menu.actions() if a.text() == texts[1]).trigger()
+    assert ctl.cfg["audio_device"] == ASR["name"]
+    menu.aboutToShow.emit()
+    texts = [a.text() for a in menu.actions() if a.text()]
+    assert "Use ASR Mic (recommended for dictation)" not in texts
+    assert texts[0].startswith("In use: ASR Mic, processed by ASR Mic Tuner")

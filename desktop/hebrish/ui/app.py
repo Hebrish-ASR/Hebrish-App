@@ -7,6 +7,7 @@ cross-thread emits Qt queues onto the GUI thread.
 
 import argparse
 import getpass
+import json
 import logging
 import os
 import queue
@@ -341,6 +342,7 @@ class Controller(QObject):
         msg = self.hotkeys.problem or self.inserter.error
         if msg:
             self.win.banner(msg)
+        self._asr_mic_notice()
 
     def _close_splash(self, show=False):
         if self.splash:
@@ -2076,12 +2078,20 @@ class Controller(QObject):
                 a.triggered.connect(lambda _on, v=value: self.set_mic(v))
                 group.addAction(a)
             first = mics.pick(order, found, known)
+            # What dictation uses now, and ASR Mic first when it is running (2026-12-02)
+            from .mics import in_use
+            menu.addAction(f"In use: {in_use(self.cfg, found=found)}").setEnabled(False)
+            asr = mics.asr_mic(found)
+            if asr and mics.asr_mic_advice(self.cfg, found):
+                menu.addAction("Use ASR Mic (recommended for dictation)", self.use_asr_mic)
+            menu.addSeparator()
             choice("System default", "")
             choice("Preferred order" + (f": {mics.name(known[first.key])}" if first else ""), mics.PREFERRED)
             menu.addSeparator()
-            for m in found:
+            for m in sorted(found, key=lambda m: m is not asr):        # ASR Mic first
                 if m.device and not mics.blocked(known, m.key):
-                    choice(mics.name(known.get(m.key, {"label": m.label})), m.device)
+                    label = mics.name(known.get(m.key, {"label": m.label}))
+                    choice(label + (" (recommended for dictation)" if m is asr else ""), m.device)
             self._asr_mic_items(menu, found)
             menu.addSeparator()
             dflt, blk = QMenu("Default microphone", menu), QMenu("Block", menu)
@@ -2119,6 +2129,29 @@ class Controller(QObject):
         elif sys.platform.startswith("linux"):
             menu.addAction("Get ASR Mic Tuner (noise-reduced input)…",
                            lambda: QDesktopServices.openUrl(QUrl(mics.TUNER_URL)))
+
+    def use_asr_mic(self) -> dict:
+        """Dictate from ASR Mic (tray, Dictate tab, `hebrish --use-asr-mic`). If it isn't running but
+        the Tuner is installed, create it (create_asr_mic selects it once it appears)."""
+        res = mics.use_asr_mic(self.cfg)
+        if res["ok"]:
+            self._mics_changed(True)
+            self.notify("Dictating from ASR Mic", "Change it under the tray icon → Microphone.")
+        elif mics.tuner_installed():
+            self.create_asr_mic()
+            res = {"ok": True, "device": "", "state": "starting", "message": "Creating ASR Mic; Hebrish switches to it when it appears."}
+        else:
+            self.notify("ASR Mic isn't available", res["message"], warn=True)
+        return res
+
+    def _asr_mic_notice(self):
+        """Once per launch: say so when ASR Mic is running but dictation uses another input."""
+        try:
+            advice = mics.asr_mic_advice(self.cfg, mics.list_mics())
+        except Exception:
+            return
+        if advice:
+            self.notify("Not dictating from ASR Mic", f"{advice} Tray icon → Microphone → Use ASR Mic.", warn=True)
 
     def _run_detached(self, cmd):
         import subprocess
@@ -2444,12 +2477,42 @@ def _selftest() -> int:
             out.close()
 
 
+def _use_asr_mic_cli() -> int:
+    """`hebrish --use-asr-mic`: ask the running app to switch (it answers JSON on the single-instance
+    socket), or, with no app running, write the choice to the saved settings. ASR Mic Tuner's "Use in
+    Hebrish" runs this, so the switching logic lives only here."""
+    from PySide6.QtCore import QCoreApplication
+    QCoreApplication([sys.argv[0]])
+    sock = QLocalSocket()
+    sock.connectToServer(f"hebrish-{getpass.getuser()}")
+    if sock.waitForConnected(500):
+        sock.write(b"use-asr-mic")
+        sock.waitForBytesWritten(1000)
+        out = b""
+        while sock.waitForReadyRead(5000):
+            out += bytes(sock.readAll())
+        try:
+            res = json.loads(out.decode() or "{}")
+        except ValueError:
+            res = {}
+        res = res or {"ok": False, "message": "The running Hebrish gave no answer (older version?)."}
+        res["running"] = True
+    else:
+        res = mics.use_asr_mic(Config())
+        res["running"] = False
+    print(json.dumps(res))
+    return 0 if res.get("ok") else 1
+
+
 def main():
     # Before anything touches the config/data dirs (the Windows log below creates DATA_DIR).
     import_parlance()
     p = argparse.ArgumentParser(prog="hebrish")
     p.add_argument("--toggle", action="store_true", help="start or stop dictation in the running app")
     p.add_argument("--hidden", action="store_true", help="start in the tray")
+    p.add_argument("--use-asr-mic", action="store_true",
+                   help="dictate from ASR Mic (ASR Mic Tuner's processed input), in the running app or the "
+                        "saved settings; prints JSON")
     p.add_argument("--install-agent-skills", action="store_true",
                    help="copy the bundled agent skills into each coding agent found, then exit")
     p.add_argument("--selftest", action="store_true", help=argparse.SUPPRESS)
@@ -2478,6 +2541,8 @@ def main():
         sys.exit(app_update.velopack_update_test())
 
     migrate_legacy()
+    if args.use_asr_mic:
+        sys.exit(_use_asr_mic_cli())
     app = QApplication([sys.argv[0], *qt_args])
     app.setApplicationName(APP_NAME)
     app.setDesktopFileName("hebrish")
@@ -2523,7 +2588,13 @@ def main():
         cmd, _, token = bytes(conn.readAll()).decode().partition(" ")
         if token:
             os.environ["XDG_ACTIVATION_TOKEN"] = token   # Qt's Wayland plugin uses it once
-        ctl.toggle() if cmd == "toggle" else ctl.win.present_tab()
+        if cmd == "use-asr-mic":                 # hebrish --use-asr-mic: answer with the JSON result
+            conn.write(json.dumps(ctl.use_asr_mic()).encode())
+            conn.waitForBytesWritten(1000)
+        elif cmd == "toggle":
+            ctl.toggle()
+        else:
+            ctl.win.present_tab()
         conn.disconnectFromServer()
     server.newConnection.connect(on_conn)
     sys.exit(app.exec())

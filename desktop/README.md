@@ -70,7 +70,13 @@ stock or the English-Hebrew code-switching fine-tune, running on your CPU with s
   Copy, Save, Clear). At least one stays on. Every take is in History either way (1.000).
 - **Microphone** (Dictate tab): the mic in use (for *System default*, which device that is right
   now), a switcher with rescan, and a level meter: too quiet / good / loud zones, the peak, and a
-  CLIP lamp. *Test mic* shows the level without recording.
+  CLIP lamp. *Test mic* shows the level without recording. The in-use line also gives the
+  sound server's input volume for that mic, and says when a saved mic isn't connected.
+- **ASR Mic** (Linux, with the companion [ASR Mic Tuner](https://github.com/Hebrish-ASR/ASR-Mic-Tuner)):
+  the Tuner's cleaned-up, auto-levelled input is the recommended dictation mic. When it is running
+  and Hebrish is on another input, the Dictate tab says so with a **Use ASR Mic** button, the tray's
+  *Microphone* menu shows *In use: …* at the top with **Use ASR Mic (recommended for dictation)**,
+  and Hebrish warns once at start. From a script or the Tuner: `hebrish --use-asr-mic` (JSON out).
 - **Built-in keys:** Esc discards a take while dictating; double-tapping the toggle key starts
   again (Retake). Both can be turned off in Settings → Dictation.
 - **Diagnostics tab:** inference speed on this computer (tokens per second, × real time, stop →
