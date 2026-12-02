@@ -288,7 +288,7 @@ class Recorder(
         if (Build.VERSION.SDK_INT >= 24) routedDevice = record.routedDevice
         // Never AutomaticGainControl: the chain's auto gain is the only one. NoiseSuppressor only on request.
         val ns = if (tune != null && tune.noiseReduction > 0 && NoiseSuppressor.isAvailable())
-            runCatching { NoiseSuppressor.create(record.audioSessionId)?.apply { enabled = true } }.getOrNull() else null
+            runCatching { NoiseSuppressor.create(record.audioSessionId)?.apply { setEnabled(true) } }.getOrNull() else null
         val key = MicChain.deviceKey(routedDevice ?: preferredDevice)
         chain = when {
             tune == null -> null
