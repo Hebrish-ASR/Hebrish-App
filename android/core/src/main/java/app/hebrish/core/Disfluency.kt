@@ -25,17 +25,17 @@ object Disfluency {
      */
     fun chop(text: String, before: String = ""): String = ellipses(phrases(repeats(fillers(phantoms(text, before)), before)))
 
-    // Rule 9 (2026-11-29): phrases the models invent from silence or breath, only as a sentence of
+    // Rule 9 (2026-11-29, widened 2026-12-03): phrases the models invent from silence or breath, only as a sentence of
     // their own (capitalised, then a mark, the end, or a capitalised word). Rule 1b: a lower-case
     // "ah" between two words with no mark on either side.
-    private val MOTHER = Regex("(^[ \\t]*|[.!?][ \\t]+)My mother['’]?s mother[.!?,]?(?:[ \\t]+(?=[A-Z])|[ \\t]*$)")
+    private val PHANTOM = Regex("(^[ \\t]*|[.!?][ \\t]+)My (?:mother(?:['’]s [\\w'’-]+| is an? [\\w'’-]+)?|cousin is an? [\\w'’-]+|majority|name is(?! Daniel\\b)(?: Mr\\.?)?(?: [A-Z][\\w'’-]*)?)[.!?,]?(?:[ \\t]+(?=[A-Z])|[ \\t]*$)")
     private val SORRY = Regex("^([ \\t]*)I['’]m sorry\\.(?:[ \\t]+(?=[A-Z])|[ \\t]*$)")   // only opening a take
     private val AH = Regex("(?<=\\p{L})[ \\t]ah(?=[ \\t]\\p{L})")
 
     private fun phantoms(text: String, before: String): String {
         var out = text
         while (true) {
-            val next = MOTHER.replace(out) { it.groupValues[1] }
+            val next = PHANTOM.replace(out) { it.groupValues[1] }
             if (next == out) break
             out = next
         }

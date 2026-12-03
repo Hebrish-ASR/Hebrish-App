@@ -20,9 +20,10 @@ def chop(text: str, before: str = "") -> str:
     return _ellipses(_phrases(_repeats(_fillers(_phantoms(text, before)), before)))
 
 
-# Rule 9 (1.049, 2026-11-29): phrases the models invent from silence or breath, never what Daniel
+# Rule 9 (1.049, 2026-11-29; widened 2026-12-03 to the whole family: My mother's/is a X, My cousin is a X,
+# My name is (Mr.) X, My majority): phrases the models invent from silence or breath, never what Daniel
 # said. Each only as a sentence of its own: capitalised, then a mark, the end, or a capitalised word.
-_MOTHER = re.compile(r"(^[ \t]*|[.!?][ \t]+)My mother['’]?s mother[.!?,]?(?:[ \t]+(?=[A-Z])|[ \t]*$)")
+_PHANTOM = re.compile(r"""(^[ \t]*|[.!?][ \t]+)My (?:mother(?:['’]s [\w'’-]+| is an? [\w'’-]+)?|cousin is an? [\w'’-]+|majority|name is(?! Daniel\b)(?: Mr\.?)?(?: [A-Z][\w'’-]*)?)[.!?,]?(?:[ \t]+(?=[A-Z])|[ \t]*$)""")
 _SORRY = re.compile(r"^([ \t]*)I['’]m sorry\.(?:[ \t]+(?=[A-Z])|[ \t]*$)")    # only opening a take
 # Rule 1b: a lower-case "ah" between two words, no mark on either side ("Landlord ah wouldn't").
 _AH = re.compile(r"(?<=[^\W\d_])[ \t]ah(?=[ \t][^\W\d_])")
@@ -30,7 +31,7 @@ _AH = re.compile(r"(?<=[^\W\d_])[ \t]ah(?=[ \t][^\W\d_])")
 
 def _phantoms(text: str, before: str = "") -> str:
     out = text
-    while (new := _MOTHER.sub(lambda m: m.group(1), out)) != out:
+    while (new := _PHANTOM.sub(lambda m: m.group(1), out)) != out:
         out = new
     if not before.strip():
         out = _SORRY.sub(lambda m: m.group(1), out)

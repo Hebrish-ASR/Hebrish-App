@@ -93,6 +93,14 @@ desktop history (12,513 dictations, 2026-10-20 to 2026-11-29) and never meant:
   capitalised word. Repeated runs all go. 20 takes, every Sabich-Rolling version v3.3 to v5.8
   (2026-11-10 to 2026-11-26), mostly opening the take. Kept: `my mother's mother` in lower case and
   `My mother's mother could ...` (a lower-case word follows).
+- **The same family, widened 2026-12-03 (desktop 1.054):** the fine-tunes turn a noise-only piece into a short "My ..."
+  sentence whose next word often starts with an m sound. Removed as a sentence of its own (same framing as above):
+  `My mother`, `My mother's <one word>` (mother, majority, machine, audio, autumn, agenda ...), `My mother is a <word>`,
+  `My cousin is a <word>`, `My majority`, and `My name is` with an optional `Mr.` and one capitalised word
+  (`My name is Mr. Harvard.`, `My name is Mexico.`), but never `My name is Daniel`. Measured on Daniel's desktop history,
+  last 30 days to 2026-12-03: 80 matches, every one a phantom by reading; still on Sabich v6.0 and v6.1 with Silero VAD
+  (`ASR-Training/docs/research/2026-11-23-onset-hallucinations.md`). Kept: any of these followed by a lower-case word
+  (`My mother called yesterday.`, `My cousin is a doctor in Haifa.`).
 - **`I'm sorry.`** opening a take (only the first piece, `before` empty), with a full stop, followed
   by the end or a capitalised word. 23 takes (7 alone, 16 opening a request). Kept: `I'm sorry,`
   and an `I'm sorry.` later in a take.
