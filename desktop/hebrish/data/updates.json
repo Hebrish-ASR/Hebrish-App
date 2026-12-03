@@ -2,9 +2,18 @@
   "_comment": "Baked by scripts/bake_updates.py from hebrish.app/changelog; do not edit by hand. Shown offline in the apps' What's new (Android Updates screen, desktop About tab).",
   "schema": 1,
   "platform": "desktop",
-  "built": "2026-12-02",
+  "built": "2026-12-03",
   "source": "https://hebrish.app/changelog",
   "entries": [
+    {
+      "date": "2026-12-03",
+      "tag": "Desktop 1.054",
+      "title": "No more invented phrases at the start",
+      "summary": "The first piece of a dictation now waits for about two seconds of real speech before it is transcribed on its own, so a breath or room noise is never heard alone.",
+      "platforms": [
+        "desktop"
+      ]
+    },
     {
       "date": "2026-12-02",
       "tag": "Desktop 1.053",
@@ -173,15 +182,6 @@
       "tag": "Ubuntu 1.035",
       "title": "Ubuntu 1.035: A warning when the microphone hears nothing; quiet model updates",
       "summary": "Silence guard: if a recording has run for 10 seconds and the microphone hasn't picked up any sound at all (muted, unplugged or the wrong input), Hebrish shows a warning notification, so you don't dictate into nothing.",
-      "platforms": [
-        "desktop"
-      ]
-    },
-    {
-      "date": "2026-11-13",
-      "tag": "Ubuntu 1.034",
-      "title": "Ubuntu 1.034: Models in a window of their own",
-      "summary": "Models has its own window, opened from the new Models button at the top of the main window, or from the tray. It was a tab inside Settings.",
       "platforms": [
         "desktop"
       ]
