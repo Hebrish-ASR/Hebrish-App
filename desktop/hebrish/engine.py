@@ -100,8 +100,10 @@ LIVE_CUT_SPEECH_S = 1.0    # least speech in a live piece cut at a pause (live_s
 # 1.054 (2026-12-03): a take's FIRST piece needs this much speech to be cut off alone. Head-to-head replay of 62 kept
 # takes: every invented phrase ("My mother's mother", "My name is Rem") came from a first piece of 1.1-3.2 s holding
 # 0.5-1.6 s of Silero "speech" (a breath, a murmur), decoded with no context; the same audio decoded whole gave none
-# on any model (maintaining.md, "First piece held"). With less, the opening stays with what follows.
-FIRST_CUT_SPEECH_S = 3.0
+# on any model (maintaining.md, "First piece held"). With less, the opening stays with what follows. Replayed with
+# the cuts redone: 1.0 (before) 1 phantom on v5.3 and v6.1, 2.0 none (first piece median 7.3 s, max 12 s), 3.0 none
+# (median 10.7 s, max 20 s, and lost a real phrase). 2.0 chosen.
+FIRST_CUT_SPEECH_S = 2.0
 FAINT_DB = 18              # a short live piece this far under the take's speech level is breath or murmur
 FAINT_LOUD_S = 0.08        # unless it has this much sound above that line (0.06 up to 1.046: 3 frames let a breath through, 2026-11-27)
 USUAL_ALPHA = 0.2          # weight of the newest piece in the remembered usual speech level (usual_update)

@@ -3197,3 +3197,24 @@ downloaded rows show **Use for Hebrew** (`Controller.use_model` routes a languag
 Delete stays on the in-use Hebrew row. The local API still refuses to select a language model
 (`POST /v1/app/model`). (V) `tests/test_model_store.py::test_hebrew_model_pick_needs_it_installed`.
 
+
+## First piece held (1.054, 2026-12-03)
+
+**What was broken:** live takes still opened, now and then, with a sentence nobody said ("My mother's mother", "My name is Mr. Harvard",
+"My sister's."), about 8 per 1,000 dictations on the fine-tuned models, after the 1.046 and 1.047 fixes and with Silero on.
+
+**How it was found:** a head-to-head replay (`scripts/replay_takes.py`): 62 kept takes (Ticked) played through the live path with the
+cut points the app recorded, once per model (stock v2 and five fine-tunes), plus the whole take and speech-frames-only decodes. The replay
+reproduced the app's own phantoms on the model those takes were dictated with. Every phantom came from a take's **first piece**: 1.1 to
+3.2 s, cut before the words, holding 0.5 to 1.6 s of what Silero calls speech (a breath, a murmur), decoded with no context. On those
+pieces stock writes "Mm-hmm." or nothing; the fine-tunes write a sentence. Decoded whole or speech-only, no model wrote one.
+
+**The fix:** `live_split(..., first=True)` (nothing of the take consumed yet, `Controller._live_tick`) needs `FIRST_CUT_SPEECH_S` = 2.0 s
+of speech before the cut, against `LIVE_CUT_SPEECH_S` = 1.0 s for later pieces. With less, the opening stays with what follows; nothing is
+dropped. Replayed with the cuts redone (62 takes, v5.3 and v6.1): 1.0 s, 1 phantom each; 2.0 s, none, first piece median 7.3 s (max 12 s,
+was 5.2 s); 3.0 s, none, median 10.7 s (max 20 s) and one real phrase lost. Cost: the first words of a take appear a little later.
+
+**Also in 1.054:** disfluency rule 9 widened to the whole phrase family, with the setting `phantom_filter` (default on).
+**Ruled out:** the 2026-11-17 tokenizer surgery (two weeks after onset, not in today's lineage); the app version (same app, same day,
+Rolling r1 clean and v2.6 not). **Verified:** `tests/test_live.py::test_first_piece_needs_more_speech_to_go_alone`, the replay above.
+**Not verified:** a live take on the installed 1.054. Android not changed (Daniel: no phantoms there).

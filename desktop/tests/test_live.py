@@ -42,7 +42,7 @@ def test_first_piece_needs_more_speech_to_go_alone():
     x = np.concatenate([speech(1.5), silence(1.3), speech(0.5)])
     assert live_split(x, 15) is not None                         # a later piece: cut as before
     assert live_split(x, 15, first=True) is None                 # the first: held
-    y = np.concatenate([speech(3.5), silence(1.3), speech(0.5)])
+    y = np.concatenate([speech(2.8), silence(1.3), speech(0.5)])
     assert live_split(y, 15, first=True) is not None             # enough speech: cut
 
 
