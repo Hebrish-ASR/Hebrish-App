@@ -36,6 +36,11 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+try:                                    # hebrish.audio imports sounddevice; a headless replay host may lack
+    import sounddevice                  # noqa: F401  it (or PortAudio), and nothing here records
+except (ImportError, OSError):
+    import types
+    sys.modules["sounddevice"] = types.ModuleType("sounddevice")
 from hebrish import disfluency, engine as E          # noqa: E402
 
 SR = E.SAMPLE_RATE
