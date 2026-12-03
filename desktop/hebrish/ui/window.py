@@ -2028,6 +2028,11 @@ class MainWindow(QMainWindow):
                           "left off. Question and exclamation marks stay, and so do full stops inside "
                           "the take. Also in the tray, under Output.")
         b.addWidget(nostop)
+        phantom = self._check("phantom_filter", "Remove invented phrases (from the next take)")
+        phantom.setToolTip("The models sometimes write a short sentence nobody said when a piece holds only "
+                           "noise or a breath: \"My mother's mother\", \"My name is Mr. Harvard\", "
+                           "\"I'm sorry.\" opening a take. On: those are removed. Off: you see the model's own text.")
+        b.addWidget(phantom)
         each = self._check("clear_each_take", "Empty the Voice Typing text box for each take")
         each.setToolTip("Otherwise takes collect, a blank line between them. Every take is in History either way.")
         b.addWidget(each)

@@ -864,6 +864,7 @@ class Controller(QObject):
                 # History (which can become training data) keeps the normal case.
                 out = str.upper if self.cfg["all_caps"] else str
                 nostop = bool(self.cfg.get("no_final_stop"))
+                disfluency.PHANTOMS = bool(self.cfg.get("phantom_filter", True))
                 # Personal dictionary (0.8.0; ../shared/personal-dictionary.md): applied to each piece
                 # after the seam rules, before ALL CAPS. Unlike ALL CAPS it reaches History, which
                 # holds what was meant.
@@ -2376,6 +2377,7 @@ class Controller(QObject):
                 raise local_api.ApiError(503, "the Hebrew model isn't loaded (input language is English only, "
                                               "or it is still loading)")
             return " ".join(fix(t) for t in self.he_engine.transcribe_chunks(samples, vad=self.cfg["vad"])).strip()
+        disfluency.PHANTOMS = bool(self.cfg.get("phantom_filter", True))
         return " ".join(fix(disfluency.chop(t))
                         for t in self.engine.transcribe_chunks(samples, vad=self.cfg["vad"])).strip()
 

@@ -115,6 +115,9 @@ DEFAULTS = {
     # B-105 (R-2026-11-13-2): drop the model's final "." of a take, for lookups and search boxes.
     # Only a full stop (not "...", "?" or "!"); full stops inside the take stay. engine.drop_final_stop.
     "no_final_stop": False,
+    # 1.054 (Daniel, 2026-12-03): remove the phrases the models invent from noise ("My mother's mother",
+    # "My name is Mr. Harvard", "I'm sorry." opening a take): disfluency rule 9. Off shows the raw model text.
+    "phantom_filter": True,
     # I-4 (D-2026-11-13-01): while recording, re-decode the open phrase every LIVE_DRAFT_S and show
     # it, dimmed, in the overlay; it is replaced on each pass and goes out at the pause as before.
     "live_draft": False,

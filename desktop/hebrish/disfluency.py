@@ -29,11 +29,16 @@ _SORRY = re.compile(r"^([ \t]*)I['’]m sorry\.(?:[ \t]+(?=[A-Z])|[ \t]*$)")    
 _AH = re.compile(r"(?<=[^\W\d_])[ \t]ah(?=[ \t][^\W\d_])")
 
 
+# Setting `phantom_filter` (1.054, default on): the app sets this before each take; off keeps rule 9's
+# phrases, to see what the model really wrote. Rule 1b (_AH) is not a phantom and always runs.
+PHANTOMS = True
+
+
 def _phantoms(text: str, before: str = "") -> str:
     out = text
-    while (new := _PHANTOM.sub(lambda m: m.group(1), out)) != out:
+    while PHANTOMS and (new := _PHANTOM.sub(lambda m: m.group(1), out)) != out:
         out = new
-    if not before.strip():
+    if PHANTOMS and not before.strip():
         out = _SORRY.sub(lambda m: m.group(1), out)
     out = _AH.sub("", out)
     if out is text or out == text:

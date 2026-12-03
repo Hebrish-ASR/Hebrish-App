@@ -18,3 +18,12 @@ def test_shared_cases(case):
 def test_untouched_text_is_returned_as_is():
     text = "Nothing to remove here,  with odd  spacing ."
     assert disfluency.chop(text) is text
+
+
+def test_phantom_filter_off_keeps_model_text():
+    disfluency.PHANTOMS = False
+    try:
+        assert disfluency.chop("My mother's agenda Why don't we try that first?") == "My mother's agenda Why don't we try that first?"
+    finally:
+        disfluency.PHANTOMS = True
+    assert disfluency.chop("My mother's agenda Why don't we try that first?") == "Why don't we try that first?"

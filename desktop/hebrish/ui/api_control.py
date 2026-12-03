@@ -70,6 +70,7 @@ SETTINGS = {
     "stream_release": (_choice("word", "phrase", "sentence"), "Streaming models: paste every word, phrase or sentence"),
     "all_caps": (_bool, "Transcripts in capitals"),
     "no_final_stop": (_bool, "Drop the full stop at the end of a take"),
+    "phantom_filter": (_bool, "Remove invented phrases (My mother's mother, My name is Mr. ...)"),
     "clear_each_take": (_bool, "Clear the Dictate box at each take"),
     "feedback": (_choice("beeps", "voice", "off"), "Start and stop sounds"),
     "beep_volume": (_int(0, 100), "Sound volume, percent"),
