@@ -36,6 +36,16 @@ def test_a_long_pause_cuts_before_the_interval():
     assert live_cut(np.concatenate([speech(0.5), silence(1.2)]), 15) is None   # under LIVE_MIN_S
 
 
+def test_first_piece_needs_more_speech_to_go_alone():
+    # 1.054: a take's first piece with under FIRST_CUT_SPEECH_S of speech (a breath, "mm") stays with
+    # what follows; replayed takes showed every invented phrase came from such a piece
+    x = np.concatenate([speech(1.5), silence(1.3), speech(0.5)])
+    assert live_split(x, 15) is not None                         # a later piece: cut as before
+    assert live_split(x, 15, first=True) is None                 # the first: held
+    y = np.concatenate([speech(3.5), silence(1.3), speech(0.5)])
+    assert live_split(y, 15, first=True) is not None             # enough speech: cut
+
+
 def test_the_lead_in_before_speech_is_not_a_pause():
     # 2026-11-05: a cut in the opening quiet sends a piece of silence to the model, which comes
     # back as a stock phrase ("I'm sorry.", "Hi.")

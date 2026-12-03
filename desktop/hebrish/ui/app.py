@@ -786,7 +786,7 @@ class Controller(QObject):
             if len(buf):
                 self._jobs.put((self._take, self.recorder.consume(len(buf)), False, None))
             return
-        cut = live_split(buf, interval)
+        cut = live_split(buf, interval, first=len(buf) == total)   # nothing consumed yet: the take's first piece
         if cut:
             self._jobs.put((self._take, self.recorder.consume(cut[0]), False, cut[1]))
             self._clear_draft()

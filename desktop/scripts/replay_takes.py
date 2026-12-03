@@ -68,9 +68,10 @@ def takes(folder: Path):
             yield j.stem, meta, a
 
 
-def pieces_of(meta, x):
-    """[(samples, pause_s)] as the app cut them; re-cut with live_split when there is no log."""
-    log = meta.get("pieces") or []
+def pieces_of(meta, x, recut=False):
+    """[(samples, pause_s)] as the app cut them; re-cut with live_split (this checkout's rules) when
+    there is no log or with --recut."""
+    log = [] if recut else (meta.get("pieces") or [])
     if log:
         out = []
         for i, p in enumerate(log):
@@ -83,7 +84,7 @@ def pieces_of(meta, x):
     while pos < len(x):
         buf = np.concatenate([buf, x[pos:pos + step]])
         pos += step
-        cut = E.live_split(buf, interval)
+        cut = E.live_split(buf, interval, first=not out)
         if cut:
             out.append((buf[:cut[0]], cut[1]))
             buf = buf[cut[0]:]
@@ -165,13 +166,18 @@ def main():
     ap.add_argument("--usual", type=float, help="usual speech level (levels.json) for the mic")
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--recut", action="store_true", help="ignore the logged cuts; cut again with this checkout's live_split")
+    ap.add_argument("--first-cut-speech", type=float, help="override engine.FIRST_CUT_SPEECH_S (0 = the rule before 1.054)")
     a = ap.parse_args()
 
+    if a.first_cut_speech is not None:
+        E.FIRST_CUT_SPEECH_S = a.first_cut_speech
     tk = [t for t in takes(a.takes.expanduser()) if not a.since or t[2].parent.name >= a.since]
     script = json.loads(a.script.read_text())["items"] if a.script else []
     audio = {tid: read_audio(p) for tid, _, p in tk}
-    cuts = {tid: pieces_of(meta, audio[tid]) for tid, meta, _ in tk}
-    result = {"made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "pad_s": PAD_S, "takes": []}
+    cuts = {tid: pieces_of(meta, audio[tid], a.recut) for tid, meta, _ in tk}
+    result = {"made": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "pad_s": PAD_S, "recut": a.recut,
+              "first_cut_speech_s": E.FIRST_CUT_SPEECH_S, "takes": []}
     for i, (tid, meta, p) in enumerate(tk):
         item = script[i] if i < len(script) else None
         result["takes"].append({"id": tid, "audio": str(p), "seconds": round(len(audio[tid]) / SR, 2),
