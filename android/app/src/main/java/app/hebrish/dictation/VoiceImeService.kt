@@ -310,7 +310,7 @@ class VoiceImeService : InputMethodService() {
         if (r != null && open) {
             val wasRecording = state == State.RECORDING
             if (wasRecording) r.pause()
-            Mic.release(this)
+            Mic.release(this, keepFocus = true)
             Mic.prepare(this, r)
             if (wasRecording) {
                 try {

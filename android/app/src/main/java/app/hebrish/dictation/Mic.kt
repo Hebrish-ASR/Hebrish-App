@@ -1,7 +1,9 @@
 package app.hebrish.dictation
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
 import android.os.SystemClock
@@ -129,6 +131,7 @@ object Mic {
         val d = preferred(ctx)
         r.preferredDevice = d
         if (d != null && isBluetooth(d)) route(ctx, d)
+        focus(ctx)
         // Mic tuning (2026-12-02, MicChain): read at every start, so a settings change applies from the next take
         // or resume. UNPROCESSED not for Bluetooth: its SCO route is set up for the voice sources (assumed, untested).
         r.tuning = app.hebrish.core.MicChain.settings(ctx)
@@ -138,6 +141,7 @@ object Mic {
     /** Opens the Bluetooth link for [d] when it needs one (Transcription Mode's own mic choice). */
     fun routeFor(ctx: Context, d: AudioDeviceInfo?) {
         if (d != null && isBluetooth(d)) route(ctx, d)
+        focus(ctx)
     }
 
     @Suppress("DEPRECATION")
@@ -159,9 +163,45 @@ object Mic {
 
     @Volatile private var routed = false
 
-    /** Closes the Bluetooth link [prepare] opened, if any. Call when the take ends. */
+    /**
+     * Audio focus while recording (2026-12-04): without it, music, podcasts and videos kept playing
+     * through a take, because Android pauses other apps' playback only for an app that asks for focus;
+     * recording alone doesn't. Transient exclusive focus with assistant/speech attributes: players pause
+     * (or duck, by their own choice) and resume when [release] gives it back. Held across a take's
+     * pauses only when the caller says so ([release] keepFocus), so a mic switch doesn't let playback
+     * blip back in. The listener ignores focus loss: a call or alarm taking focus doesn't stop the take.
+     */
+    private var focusRequest: AudioFocusRequest? = null
+
+    private fun focus(ctx: Context) {
+        if (focusRequest != null) return
+        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            .setOnAudioFocusChangeListener { }
+            .build()
+        runCatching {
+            if (am(ctx).requestAudioFocus(req) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) focusRequest = req
+        }
+    }
+
+    private fun unfocus(ctx: Context) {
+        val req = focusRequest ?: return
+        focusRequest = null
+        runCatching { am(ctx).abandonAudioFocusRequest(req) }
+    }
+
+    /**
+     * Closes the Bluetooth link [prepare] opened, if any, and gives back audio focus so paused playback
+     * resumes. Call when the take ends or pauses; [keepFocus] when the mic is reopened straight away.
+     */
     @Suppress("DEPRECATION")
-    fun release(ctx: Context) {
+    fun release(ctx: Context, keepFocus: Boolean = false) {
+        if (!keepFocus) unfocus(ctx)
         if (!routed) return
         routed = false
         val am = am(ctx)

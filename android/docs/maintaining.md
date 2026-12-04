@@ -2632,3 +2632,19 @@ removes DC; +24 dB may not be enough).
 **Confirmed:** the DSP and the quiet rule in `MicChainTest` (synthetic tones and bursts), in CI. **Not confirmed:** not
 compiled or run on the laptop (no local builds); not tried on a phone or on real speech; whether UNPROCESSED is
 offered or used on any given phone; the effect on accuracy (no A/B yet: turn tuning off to compare).
+
+## Audio focus while recording (unreleased, 2026-12-04)
+
+Hebrish takes transient exclusive audio focus for the duration of a take, so other apps' music, podcasts and videos
+pause (or duck, at the player's choice) and resume afterwards. Android does not pause playback for an app that only
+opens the mic; up to 1.040 Hebrish never asked for focus, and media played through takes (debug log
+`docs/debug-log/2026-12-04-playback-keeps-playing-while-dictating.md`).
+
+**Where:** `Mic.focus` / `Mic.unfocus` (`AudioFocusRequest`, `AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE`,
+`USAGE_ASSISTANT` + `CONTENT_TYPE_SPEECH`). Requested in `Mic.prepare` and `Mic.routeFor`, given back in
+`Mic.release`. Rule: every path that ends or pauses a take must keep calling `Mic.release`; a mic switch mid-take
+uses `Mic.release(ctx, keepFocus = true)` before `Mic.prepare`. The focus-change listener is a no-op: losing focus
+(a call, an alarm) does not stop the take.
+
+(I) Compiled only in CI, not run on a device as of 2026-12-04. No setting to turn it off yet; add one if a user wants
+media to keep playing.
