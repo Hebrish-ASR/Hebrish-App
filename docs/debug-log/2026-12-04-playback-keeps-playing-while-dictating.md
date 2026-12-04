@@ -4,7 +4,7 @@ platform: android
 environment: OnePlus CPH2493 (Nord 3), Android 16
 component: android/app/src/main/java/app/hebrish/dictation/Mic.kt
 affected: "<= 1.040"
-fixed_in: "next Android release after 1.040 (compiled in CI only; not yet run on a device)"
+fixed_in: "1.041"
 status: fixed
 ---
 
@@ -46,6 +46,6 @@ Pausing a take gives focus back, so media resumes while paused.
 
 ## Verified
 
-- Not compiled locally (no builds on the maintainer laptop); CI compiles it on the release tag.
+- Compiled and released in CI as Android 1.041 (2026-12-04, android workflow green incl. the repro job).
 - Not yet run on a device: check that a podcast pauses at take start and resumes at stop, and that a mic switch
   mid-take doesn't resume it.
