@@ -1,5 +1,5 @@
-**1.040: Transcription Mode, fewer full stops in the middle of sentences.**
+**1.041: Music and podcasts pause while you dictate, and mic tuning.**
 
-- Long recordings in Transcription Mode are transcribed in pieces of about a minute, cut at a pause (forced at 75 s), instead of 8 to 28 seconds: the same rule as the desktop app since 1.050. Each short piece came back as its own sentences, so a pause mid-sentence often became a full stop.
-- Dictating with the keyboard or the floating mic is unchanged.
+- Fixed: music, podcasts and videos kept playing while you dictated. Hebrish now takes audio focus during a take, so other apps pause (or turn down) and resume when you stop.
+- New: mic tuning for dictation (Settings → Sound, microphone and buttons): high-pass filter, auto gain, limiter and optional noise reduction, applied before the model hears you. It also warns when your mic is too quiet.
 - Not yet tested on a device. arm64-v8a only. Android 9+. Downloads: [hebrish.app/download](https://hebrish.app/download).

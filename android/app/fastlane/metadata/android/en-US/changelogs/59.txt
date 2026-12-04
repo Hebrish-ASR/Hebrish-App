@@ -1,0 +1,1 @@
+1.041: Music and podcasts pause while you dictate, and mic tuning.
