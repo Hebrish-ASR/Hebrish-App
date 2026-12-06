@@ -2,9 +2,18 @@
   "_comment": "Baked by scripts/bake_updates.py from hebrish.app/changelog; do not edit by hand. Shown offline in the apps' What's new (Android Updates screen, desktop About tab).",
   "schema": 1,
   "platform": "desktop",
-  "built": "2026-12-04",
+  "built": "2026-12-06",
   "source": "https://hebrish.app/changelog",
   "entries": [
+    {
+      "date": "2026-12-06",
+      "tag": "Desktop 1.055",
+      "title": "Windows: Hebrish starts again from the Microsoft Store and the installer",
+      "summary": "Since 1.041 the Microsoft Store version and the Windows installer stopped at start with \"Unhandled exception in script ... KeyError: 'msix'\".",
+      "platforms": [
+        "desktop"
+      ]
+    },
     {
       "date": "2026-12-03",
       "tag": "Desktop 1.054",
@@ -175,15 +184,6 @@
       "platforms": [
         "models",
         "site"
-      ]
-    },
-    {
-      "date": "2026-11-15",
-      "tag": "Ubuntu 1.035",
-      "title": "Ubuntu 1.035: A warning when the microphone hears nothing; quiet model updates",
-      "summary": "Silence guard: if a recording has run for 10 seconds and the microphone hasn't picked up any sound at all (muted, unplugged or the wrong input), Hebrish shows a warning notification, so you don't dictate into nothing.",
-      "platforms": [
-        "desktop"
       ]
     }
   ]
