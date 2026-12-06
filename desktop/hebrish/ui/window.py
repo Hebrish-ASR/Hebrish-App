@@ -2199,9 +2199,12 @@ class MainWindow(QMainWindow):
                           "to the new .deb. Installing it adds the repository, so updates after "
                           "that install from here.",
             "windows": "The portable Windows build: you'll get a link to the new zip.",
+            "velopack": "The Windows installer: a new version downloads by itself and is "
+                        "installed the next time Hebrish starts.",
+            "msix": "Installed from the Microsoft Store: the Store keeps Hebrish up to date.",
             "appimage": "The AppImage: you'll get a link to the new one.",
             "source": "Running from source: you'll be told when there's a new version.",
-        }[self.ctl.app_method]))
+        }.get(self.ctl.app_method, "")))   # .get: a missing method crashed the Store build at start (1.055)
         row = QHBoxLayout()
         check = QPushButton("Check now")
         check.clicked.connect(lambda: (self.app_status_label.setText("Checking…"),
