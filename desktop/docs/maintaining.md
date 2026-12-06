@@ -538,6 +538,9 @@ Account settings → User management → Microsoft Entra applications with the *
 `MSSTORE_PRODUCT_ID`). Without the secrets the job prints a notice and the msix is uploaded by hand as before.
 Not yet run (I): no secrets set on 2026-11-27.
 
+Store update log (by hand in Partner Center while the secrets are unset; maintainer skill `store-submission`):
+- 2026-12-06: desktop 1.055 (msix `1.55.0.0`), Submission 2, replacing 1.41.0.0, submitted for certification. Fixes the start crash of every Store install since 1.041 (`docs/debug-log/2026-12-06-windows-store-keyerror-msix.md`). The agent cannot attach the package itself: the browser extension's upload limit is 10 MB and the msix is about 110 MB, so the maintainer drags it in.
+
 ## AppImage (B-80, 2026-10-31, first in 1.017)
 
 One file for Linux beyond Debian/Ubuntu (R-2026-10-31-8). Build: `desktop/build-appimage.sh`,
