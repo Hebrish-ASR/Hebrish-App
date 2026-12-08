@@ -30,7 +30,7 @@ S3=s3://hebrish-cdn/apt
 BIN=dists/stable/main/binary-amd64
 
 # Only packages listed here: a typo'd or foreign .deb must not land in the signed repo.
-KNOWN="hebrish meorav asr-mic-tuner"   # asr-mic-tuner: companion app, Hebrish-ASR/ASR-Mic-Tuner (2026-11-29)
+KNOWN="hebrish meorav asr-mic-tuner asr-bench-recorder"   # asr-mic-tuner: companion app, Hebrish-ASR/ASR-Mic-Tuner (2026-11-29); asr-bench-recorder: Hebrish-ASR/ASR-Input-Chain-Benchmark (2026-12-08)
 for deb in "$@"; do
     pkg=$(dpkg-deb -f "$deb" Package)
     case " $KNOWN " in *" $pkg "*) ;; *) echo "$deb: package '$pkg' is not one of: $KNOWN" >&2; exit 1 ;; esac

@@ -646,7 +646,7 @@ plus the `input` group (Flatpak) or classic confinement (Snap), so neither gains
 | Public key | `packaging/apt/hebrish-archive-keyring.{gpg,asc}`, published at `apt/hebrish-archive-keyring.{gpg,asc}` |
 | Setup | `packaging/apt/setup.sh`, published at `apt/setup.sh`: `curl -fsSL https://ppa.hebrish.app/setup.sh \| sudo sh` (was `cdn.hebrish.app/apt/setup.sh`, which still works) (checks the key fingerprint, writes the sources file, installs) |
 | Publish | `with-secrets scripts/publish-apt.sh <deb>…` (no argument: re-sign what is in the pool) |
-| Packages | `hebrish` (this repo) and, since 2026-11-09, `meorav` (Meorav TTS test app, `Hebrish-ASR/Meorav-App` `desktop/`). The script accepts only the names in its `KNOWN` list |
+| Packages | `hebrish` (this repo); since 2026-11-09 `meorav` (Meorav TTS test app, `Hebrish-ASR/Meorav-App` `desktop/`); `asr-mic-tuner` (`Hebrish-ASR/ASR-Mic-Tuner`, 2026-11-29; its v3.5 to v3.7 were only published on 2026-12-08, the step had been missed); since 2026-12-08 `asr-bench-recorder` (`Hebrish-ASR/ASR-Input-Chain-Benchmark`). The script accepts only the names in its `KNOWN` list; `setup.sh` has the same list |
 
 - **The package enrols itself (0.6.2+).** `build-deb.sh` ships the keyring at
   `/etc/apt/keyrings/hebrish-archive-keyring.gpg` and `/etc/apt/sources.list.d/hebrish.sources`
