@@ -6,7 +6,7 @@
 #   curl -fsSL https://ppa.hebrish.app/setup.sh | sudo sh -s hebrish
 #   curl -fsSL https://ppa.hebrish.app/setup.sh | sudo sh -s asr-mic-tuner
 #   curl -fsSL https://ppa.hebrish.app/setup.sh | sudo sh -s meorav    (the Meorav TTS test app, 2026-11-09)
-#   curl -fsSL https://ppa.hebrish.app/setup.sh | sudo sh -s asr-bench-recorder    (ASR input-chain benchmark recorder, 2026-12-08)
+#   curl -fsSL https://ppa.hebrish.app/setup.sh | sudo sh -s mic-profiler    (Microphone Profiler, 2026-12-08; formerly asr-bench-recorder)
 # Source: https://github.com/Hebrish-ASR/Hebrish-App/blob/main/desktop/packaging/apt/setup.sh
 set -eu
 PKGS="$*"
@@ -30,7 +30,7 @@ ASK
     fi
 fi
 for p in $PKGS; do
-    case "$p" in hebrish|asr-mic-tuner|meorav|asr-bench-recorder) ;; *) echo "Unknown package: $p (hebrish, asr-mic-tuner, meorav or asr-bench-recorder)" >&2; exit 1 ;; esac
+    case "$p" in hebrish|asr-mic-tuner|meorav|asr-bench-recorder|mic-profiler) ;; *) echo "Unknown package: $p (hebrish, asr-mic-tuner, meorav or mic-profiler)" >&2; exit 1 ;; esac
 done
 FPR=4745D63577C81400DBB743DFDBD1F5A22CA1B27B
 KEYRING=/etc/apt/keyrings/hebrish-archive-keyring.gpg
