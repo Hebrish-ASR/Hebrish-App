@@ -2649,7 +2649,7 @@ uses `Mic.release(ctx, keepFocus = true)` before `Mic.prepare`. The focus-change
 (I) Released in 1.041; not yet run on a device as of 2026-12-04. No setting to turn it off yet; add one if a user wants
 media to keep playing.
 
-## ALL CAPS for one take, and the shorter status line (unreleased, B-113, 2026-12-15)
+## ALL CAPS for one take, and the shorter status line (1.042, B-113, 2026-12-15)
 
 Daniel, 2026-12-15 (R-2026-12-15-1): capitals for a single sentence, without turning the setting on and off.
 

@@ -1147,7 +1147,7 @@
       "android": {
         "status": "present",
         "since": "0.7.5",
-        "evidence": "android/core/src/main/java/app/hebrish/core/OutputStyle.kt; TakeDecoder applies it; one-take A chip in the voice keyboard (B-113, unreleased): VoiceImeService.toggleCaps"
+        "evidence": "android/core/src/main/java/app/hebrish/core/OutputStyle.kt; TakeDecoder applies it; one-take A chip in the voice keyboard (B-113, 1.042): VoiceImeService.toggleCaps"
       },
       "ubuntu": {
         "status": "present",
