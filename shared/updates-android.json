@@ -2,9 +2,18 @@
   "_comment": "Baked by scripts/bake_updates.py from hebrish.app/changelog; do not edit by hand. Shown offline in the apps' What's new (Android Updates screen, desktop About tab).",
   "schema": 1,
   "platform": "android",
-  "built": "2026-12-06",
+  "built": "2026-12-15",
   "source": "https://hebrish.app/changelog",
   "entries": [
+    {
+      "date": "2026-12-15",
+      "tag": "Android 1.042",
+      "title": "ALL CAPS for a single take",
+      "summary": "New: an A button in the top row of the voice keyboard. Tap it and that take is typed in capitals, then it switches itself off.",
+      "platforms": [
+        "android"
+      ]
+    },
     {
       "date": "2026-12-04",
       "tag": "Android 1.041",
@@ -173,15 +182,6 @@
       "tag": "Android 1.017",
       "title": "A noise filter, and one Sabich",
       "summary": "Noise filter: room noise no longer turns into stray words as often. A piece of audio that is only background is now skipped.",
-      "platforms": [
-        "android"
-      ]
-    },
-    {
-      "date": "2026-11-05",
-      "tag": "Android 1.014",
-      "title": "Insert last only adds what was missed",
-      "summary": "Insert last: if part of a take went in and the rest missed the field, Insert last now adds only the missing words, not the whole take again.",
       "platforms": [
         "android"
       ]
