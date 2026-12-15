@@ -1147,7 +1147,7 @@
       "android": {
         "status": "present",
         "since": "0.7.5",
-        "evidence": "android/core/src/main/java/app/hebrish/core/OutputStyle.kt; TakeDecoder applies it"
+        "evidence": "android/core/src/main/java/app/hebrish/core/OutputStyle.kt; TakeDecoder applies it; one-take A chip in the voice keyboard (B-113, unreleased): VoiceImeService.toggleCaps"
       },
       "ubuntu": {
         "status": "present",
@@ -1160,7 +1160,7 @@
         "evidence": "desktop/hebrish/ui/app.py Controller._worker (out), config all_caps",
         "verified": false
       },
-      "notes": "R-2026-10-22-40, B-34. Applied where text leaves the app; read once per take."
+      "notes": "R-2026-10-22-40, B-34. Applied where text leaves the app; read once per take. The one-take toggle (B-113) is Android only so far."
     },
     {
       "id": "personal-dictionary",

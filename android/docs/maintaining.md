@@ -2614,7 +2614,7 @@ dB or more under -18 dBFS (desktop `TARGET_LO_DB`, `quiet_margin_db`) warns once
 mic starts the window again. It judges the audio **after** the chain, so with auto gain on it fires only when the gain
 is at its ceiling and the voice is still short, as the desktop's alert does ("only once the gain is at the ceiling").
 
-**In use indicator:** while recording, the keyboard's status line reads "Listening… 0:12 · in use: USB Yealink · -22 dB":
+**In use indicator** (removed 2026-12-15, B-113, to save header space; the wrong-mic warning stays)**:** while recording, the keyboard's status line reads "Listening… 0:12 · in use: USB Yealink · -22 dB":
 the mic Android actually records from (`Recorder.routedDevice`; the chip keeps showing the mic asked for, see 1.008)
 and the loudest raw input peak of the last second (`Recorder.inputDb`), with "· raw" while tuning is off. The wrong-mic
 warning stays `Mic.substitute` (1.018). The silence guard keeps judging the raw input, so auto gain can't hide a dead mic.
@@ -2648,3 +2648,23 @@ uses `Mic.release(ctx, keepFocus = true)` before `Mic.prepare`. The focus-change
 
 (I) Released in 1.041; not yet run on a device as of 2026-12-04. No setting to turn it off yet; add one if a user wants
 media to keep playing.
+
+## ALL CAPS for one take, and the shorter status line (unreleased, B-113, 2026-12-15)
+
+Daniel, 2026-12-15 (R-2026-12-15-1): capitals for a single sentence, without turning the setting on and off.
+
+- **A chip:** voice keyboard header, left of **No .** (`ime_view.xml` `caps`, `VoiceImeService.toggleCaps` /
+  `showCaps`). Lit green while on. It is not a setting and writes no pref: it lives on the take
+  (`TakeDecoder.allCaps`) or, when idle, in `nextCaps` for the next take. So it goes off by itself once the
+  take's text is in, on Discard, and when the keyboard closes idle. Retake keeps it.
+- **Which take:** the open one, else the newest still being transcribed, else the next.
+- **Tapped mid-take:** counts for all text not typed yet. With Insert as you go off, that is the whole take; with it
+  on (or Live draft, or a streaming model), phrases already in the field stay as they were.
+- **With the ALL CAPS setting on**, the chip starts lit, and a tap turns capitals off for that one take.
+- **How:** `TakeDecoder` now keeps the take in normal case (`all`, which the seam and repeat rules read) and applies
+  capitals at hand-over (`handOver`, `finish`); before, each piece was upper-cased as it was decoded. `text` (History)
+  is still what was typed. `LiveDraft` asks for the state at every pass. The floating mic has no chip.
+- **Status line while recording:** only the time ("0:18"); a Hebrew take reads "עב 0:18". "Listening…" and the
+  "in use: mic · dB" tail are gone. The "no Hebrew model, tap" text stays, because it is a button.
+
+Not run on a device (I): the chip's look, the header's fit on narrow phones, and a tap mid-take.

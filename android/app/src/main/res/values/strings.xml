@@ -101,7 +101,7 @@
     <string name="ime_lbl_record">Record</string>
     <string name="ime_lbl_send">Send</string>
     <string name="ime_lbl_insert">Insert last</string>
-    <string name="ime_status_listening">Listening… %1$d:%2$02d</string>
+    <string name="ime_status_listening">%1$d:%2$02d</string>
     <string name="ime_status_paused">Paused at %1$d:%2$02d</string>
     <string name="back_switches">Back returns to my keyboard</string>
     <string name="return_title">Keyboard to return to</string>
@@ -311,6 +311,9 @@
     <string name="dictation_no_final_stop_hint">For short entries such as a search or a lookup: the full stop the model puts at the end of a take is left out. Question and exclamation marks, \"...\" and full stops inside the text stay. Keyboard and floating mic. The keyboard\'s \"No .\" chip, next to the mic source, switches it too, also during a take.</string>
     <string name="dictation_live_draft">Live draft (voice keyboard, experimental)</string>
     <string name="dictation_live_draft_hint">Words appear while you speak (most apps underline them) and correct themselves as you go on; at a pause or when you stop, the phrase is transcribed once more and fixed in place. Turns on Insert as you go in the keyboard. Uses more battery, and on a slow phone the draft lags. The floating mic can\'t show a draft.</string>
+    <string name="ime_caps">A</string>
+    <string name="ime_caps_cd_on">ALL CAPS for this take: on. Tap to turn off.</string>
+    <string name="ime_caps_cd_off">ALL CAPS for this take: off. Tap to turn on.</string>
     <string name="ime_no_stop">No .</string>
     <string name="ime_no_stop_cd_on">No full stop at the end: on. Tap to turn off.</string>
     <string name="ime_no_stop_cd_off">No full stop at the end: off. Tap to turn on.</string>
@@ -324,7 +327,7 @@
     <string name="lang_toast_auto">Language: automatic (follows your keyboard)</string>
     <string name="lang_toast_en">Language: English</string>
     <string name="lang_toast_he">Language: Hebrew</string>
-    <string name="lang_hebrew_listening">Listening (Hebrew)… %1$d:%2$02d</string>
+    <string name="lang_hebrew_listening">עב %1$d:%2$02d</string>
     <string name="lang_no_hebrew_model">Hebrew: no Hebrew model yet, tap here to get it</string>
     <string name="lang_listening_no_he">Listening (no Hebrew model, tap)… %1$d:%2$02d</string>
     <string name="lang_no_hebrew_model_toast">Your keyboard is in Hebrew, but the Hebrew model isn\'t downloaded: using your main model. Get it in Models.</string>
@@ -552,8 +555,6 @@
     <string name="mic_kind_wired">Wired headset</string>
     <string name="mic_kind_phone">Phone mic</string>
     <!-- Mic tuning (2026-12-02, MicChain): the in-app counterpart of the desktop's ASR Mic. -->
-    <string name="mic_in_use">" · in use: %1$s · %2$d dB"</string>
-    <string name="mic_in_use_raw">" · in use: %1$s · %2$d dB · raw"</string>
     <string name="mic_too_quiet">Microphone too quiet for dictation: your speech peaks around %1$d dBFS even after tuning. Move closer, or pick another mic.</string>
     <string name="tuning_title">Mic tuning for dictation</string>
     <string name="tuning_body">Like the desktop\'s ASR Mic: Hebrish cleans up the mic signal before the model hears it. It cuts low rumble, holds your voice at a steady level and stops it clipping, in every app you dictate into. Where the phone offers it, it records the plain, unprocessed mic signal so Android\'s own processing doesn\'t stack on top.</string>

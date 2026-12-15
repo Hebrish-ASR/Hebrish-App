@@ -34,13 +34,14 @@ class LiveDraft(
     private val recorder: Recorder,
     private val main: Handler,
     private val canRun: () -> Boolean,
+    /** ALL CAPS for the take as it is now (the keyboard's A chip can change it mid-take); asked at every pass. */
+    private val allCaps: () -> Boolean,
     private val show: (cut: Int, text: String) -> Unit,
 ) {
     private val app = ctx.applicationContext
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "live-draft").apply { isDaemon = true } }
     private val busy = AtomicBoolean(false)
     @Volatile private var stopped = false
-    private val allCaps = OutputStyle.allCaps(app)
     /** As in TakeDecoder: read on the worker at the first pass, kept for the take. */
     private val dictionary by lazy { runCatching { PersonalDictionary.compile(PersonalDictionary.entries(app)) }.getOrDefault { it } }
 
@@ -75,7 +76,7 @@ class LiveDraft(
             if (stopped || !Transcriber.isLoaded(app)) return
             val open = recorder.openSegment()
             val text = if (open.samples.size < Transcriber.SAMPLE_RATE * MIN_SECONDS || !Transcriber.hasSpeech(open.samples)) ""
-                else draftText(OutputStyle.apply(dictionary(Disfluency.chop(Transcriber.transcribe(app, open.samples))), allCaps))
+                else draftText(OutputStyle.apply(dictionary(Disfluency.chop(Transcriber.transcribe(app, open.samples))), allCaps()))
             if (!stopped) main.post { if (!stopped) show(open.cut, text) }
         } catch (_: Throwable) {
             // A failed draft pass is only a missing draft; the take's own decode reports real errors.

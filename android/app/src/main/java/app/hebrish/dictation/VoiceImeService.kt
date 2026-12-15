@@ -87,6 +87,10 @@ class VoiceImeService : InputMethodService() {
     private lateinit var micLbl: TextView
     /** The "No ." chip (B-105): quick toggle for Prefs.noFinalStop. */
     private lateinit var noStop: TextView
+    /** The A chip (B-113): ALL CAPS for one take. */
+    private lateinit var caps: TextView
+    /** What the A chip set for the next take; null = the ALL CAPS setting. Used up by that take ([toggleCaps]). */
+    private var nextCaps: Boolean? = null
     /** The EN / עב button (2026-11-16): Prefs.inputLanguage, Auto / English / Hebrew. */
     private lateinit var lang: TextView
     /** This IME's active subtype (English or Hebrew voice, res/xml/method.xml); a Hebrew one counts in Auto. */
@@ -123,6 +127,8 @@ class VoiceImeService : InputMethodService() {
             noStop.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
             showNoStop()
         }
+        caps = v.findViewById(R.id.caps)
+        caps.setOnClickListener { toggleCaps() }
         insertLastBtn.setOnClickListener { insertLast() }
         lang = v.findViewById(R.id.lang)
         lang.setOnClickListener {
@@ -291,6 +297,30 @@ class VoiceImeService : InputMethodService() {
         noStop.contentDescription = getString(if (on) R.string.ime_no_stop_cd_on else R.string.ime_no_stop_cd_off)
     }
 
+    /** The take the A chip acts on: the open one, else the newest still being transcribed; null when idle. */
+    private fun capsTake() = take ?: finishing.lastOrNull()
+
+    /**
+     * The A chip: ALL CAPS for one take, then back to the setting by itself. Idle, it arms the next
+     * take; with a take open or still transcribing, it changes that one, for all text not typed yet.
+     */
+    private fun toggleCaps() {
+        val d = capsTake()?.decoder
+        if (d != null) d.allCaps = !d.allCaps
+        else nextCaps = !(nextCaps ?: OutputStyle.allCaps(this))
+        caps.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        showCaps()
+    }
+
+    /** The A chip: lit while the take it acts on ([capsTake], or the next one) is in capitals, dimmed while not. */
+    private fun showCaps() {
+        if (!::caps.isInitialized) return
+        val on = capsTake()?.decoder?.allCaps ?: nextCaps ?: OutputStyle.allCaps(this)
+        caps.alpha = if (on) 1f else 0.45f
+        caps.backgroundTintList = if (on) tint(R.color.ime_mic_idle) else null
+        caps.contentDescription = getString(if (on) R.string.ime_caps_cd_on else R.string.ime_caps_cd_off)
+    }
+
     /** The source chip was tapped: straight to the next connected mic in the order (1.027). */
     private fun nextMic() {
         val d = Mic.next(this, recorder?.preferredDevice ?: Mic.preferred(this))
@@ -369,6 +399,8 @@ class VoiceImeService : InputMethodService() {
         // Before the base class and onFinishInput, which finish composing text: a draft left in the
         // field would stay there as typed text (docs/maintaining.md, "Live draft").
         clearDraft()
+        // An armed A chip is for the take meant here, not for the next field.
+        nextCaps = null
         super.onFinishInputView(finishingInput)
         // The field the held Enter was meant for is gone: don't send it into the next one.
         if (enterHeld) { enterHeld = false; main.removeCallbacks(enterTimeout) }
@@ -496,8 +528,10 @@ class VoiceImeService : InputMethodService() {
         }
         recorder = r
         take = current
+        nextCaps?.let { d.allCaps = it }
+        nextCaps = null
         d.follow(r)
-        if (live) draft = LiveDraft(this, r, main, { canDraft(current) }, { cut, text -> showDraft(current, cut, text) }).also { it.start() }
+        if (live) draft = LiveDraft(this, r, main, { canDraft(current) }, { d.allCaps }, { cut, text -> showDraft(current, cut, text) }).also { it.start() }
         state = State.RECORDING
         showSource()
         shownSeconds = -1
@@ -549,6 +583,7 @@ class VoiceImeService : InputMethodService() {
     /** Throws the take away and starts a fresh one at once. */
     private fun restart() {
         if (!open) return
+        nextCaps = take?.decoder?.allCaps     // the same words again, so the A chip stays as it was
         dropTake()
         state = settled()
         startRecording(Feedback.Cue.RESTART)
@@ -886,6 +921,7 @@ class VoiceImeService : InputMethodService() {
      */
     private fun renderTake() {
         if (!::pauseBtn.isInitialized) return
+        showCaps()
         val open = state == State.RECORDING || state == State.PAUSED
         enable(discardBtn, open)
         enable(restartBtn, open)
@@ -931,25 +967,13 @@ class VoiceImeService : InputMethodService() {
     }
     private var flashing = false
 
-    /**
-     * " · in use: USB Yealink · -22 dB": the mic Android actually records from (routedDevice, not the one asked
-     * for, which the chip shows) and the raw input peak of the last second, as desktop 1.053's "in use" line.
-     * "· raw" when mic tuning is off. Empty until the route is known.
-     */
-    private fun inUse(): String {
-        val r = recorder ?: return ""
-        val d = r.routedDevice ?: return ""
-        val tuned = r.tuning?.on == true
-        return getString(if (tuned) R.string.mic_in_use else R.string.mic_in_use_raw, Mic.shortLabel(this, d), r.inputDb.roundToInt())
-    }
-
     private fun setLevel(l: Float) {
         if (!::level.isInitialized) return
         level.scaleX = (l * 4f).coerceIn(0.02f, 1f)
         val secs = recorder?.seconds ?: return
         if (state == State.RECORDING && secs != shownSeconds && !flashing) {
             shownSeconds = secs
-            status.text = listening(secs) + inUse()
+            status.text = listening(secs)
         }
     }
 

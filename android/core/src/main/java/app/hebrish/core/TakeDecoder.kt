@@ -14,8 +14,8 @@ import java.util.concurrent.Executors
  * go"), and [finish] returns only what has not been handed over yet. Without it, [finish] returns
  * the whole take. Callbacks run on the worker thread. Text goes through the disfluency chop
  * ([Disfluency], always on), then the personal dictionary
- * ([PersonalDictionary]) and [OutputStyle], each read once per take, so a take never changes
- * style halfway.
+ * ([PersonalDictionary]), read once per take, and [OutputStyle] ([allCaps]: the setting as it was
+ * when the take started, unless the caller changes it for this take).
  *
  * Seams (0.8.2, the desktop 0.7.6 fix; docs/maintaining.md, "Context at the seams"): each segment
  * after the first is decoded after the last [CONTEXT_SECONDS] of the one before it
@@ -52,7 +52,12 @@ class TakeDecoder(ctx: Context, val language: Catalogue.Model? = null, private v
     val streaming: Boolean get() = streamModel != null
     private val held = StringBuilder()
     private val hebrew = language?.language != null
-    private val allCaps = !hebrew && OutputStyle.allCaps(app)
+    /**
+     * This take in ALL CAPS. Starts as the setting; the keyboard's A chip changes it for one take
+     * (B-113). Applied when text is handed over, not when it is decoded, so a change while recording
+     * counts for everything not handed over yet: without [onText], the whole take.
+     */
+    @Volatile var allCaps = !hebrew && OutputStyle.allCaps(app)
     private val noiseFilter = VoiceDetection.level(app)
     /**
      * The personal dictionary (0.9.0, [PersonalDictionary]), read on the worker at the take's
@@ -103,7 +108,10 @@ class TakeDecoder(ctx: Context, val language: Catalogue.Model? = null, private v
         val streaming: Boolean = false,
     )
 
+    /** The take so far in normal case: what the seam and repeat rules look back at. */
     private val all = StringBuilder()
+    /** The take as handed over ([allCaps] applied): [text]. */
+    private val out = StringBuilder()
     @Volatile private var audioSamples = 0L
     @Volatile private var decodeMs = 0L
     @Volatile private var loadMs = 0L
@@ -131,7 +139,7 @@ class TakeDecoder(ctx: Context, val language: Catalogue.Model? = null, private v
     private val polling = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /** The whole take's text, including parts already handed to [onText]. Valid once [finish] is done. */
-    val text: String get() = synchronized(all) { all.toString() }
+    val text: String get() = synchronized(all) { out.toString() }
 
     /** Valid once [finish] has called back. */
     fun stats() = Stats(audioSamples / Transcriber.SAMPLE_RATE.toDouble(), decodeMs / 1000.0, loadMs / 1000.0,
@@ -174,7 +182,7 @@ class TakeDecoder(ctx: Context, val language: Catalogue.Model? = null, private v
 
     /**
      * Worker thread only. Decodes one piece (with the previous segment's end as context when there
-     * is usable context) and returns what to hand over, seam applied and styled; "" for nothing.
+     * is usable context) and returns what to hand over, seam applied, in normal case; "" for nothing.
      */
     private fun piece(samples: FloatArray, last: Boolean): String {
         if (language != null) {
@@ -206,19 +214,19 @@ class TakeDecoder(ctx: Context, val language: Catalogue.Model? = null, private v
             stopHeld = false
         } else if (stopHeld && last) {
             stopHeld = false
-            return OutputStyle.apply(".", allCaps)
+            return "."
         }
         if (text.isEmpty()) return lead.trimEnd()
         if (!last && holdStop(text)) {
             text = text.dropLast(1)
             stopHeld = true
         }
-        return OutputStyle.apply(lead + dictionary(text), allCaps)
+        return lead + dictionary(text)
     }
 
     /**
      * Worker thread only, streaming takes. Feeds [chunk] (audio that starts at take position [start])
-     * past what the stream already has, and returns the newly released text, styled; "" for nothing.
+     * past what the stream already has, and returns the newly released text, in normal case; "" for nothing.
      */
     private fun streamPiece(chunk: FloatArray, start: Long, last: Boolean): String {
         val model = streamModel ?: return ""
@@ -232,7 +240,7 @@ class TakeDecoder(ctx: Context, val language: Catalogue.Model? = null, private v
         val raw = release.next(result, last, SystemClock.elapsedRealtime()).trim()
         if (raw.isEmpty()) return ""
         val text = Disfluency.chop(raw, synchronized(all) { all.toString() })
-        return if (text.isEmpty()) "" else OutputStyle.apply(dictionary(text), allCaps)
+        return if (text.isEmpty()) "" else dictionary(text)
     }
 
     /** Worker thread only, streaming takes: a segment the recorder cut. */
@@ -272,13 +280,21 @@ class TakeDecoder(ctx: Context, val language: Catalogue.Model? = null, private v
         runCatching { streamPiece(open.samples, base, last = false) }
             .onSuccess { text ->
                 if (text.isEmpty() || cancelled) return@onSuccess
-                keep(text)
-                onText?.invoke(text)
+                handOver(text)
             }
             .onFailure { failure = it }
     }
 
     private fun keep(text: String) = synchronized(all) { all.append(join(all, text)) }
+
+    /** Worker thread only: keeps [text] and, with [onText], hands it over in the take's style; else it waits for [finish]. */
+    private fun handOver(text: String) {
+        keep(text)
+        if (onText == null) { held.append(join(held, text)); return }
+        val styled = OutputStyle.apply(text, allCaps)
+        synchronized(all) { out.append(join(out, styled)) }
+        onText.invoke(styled)
+    }
 
     /** Queues one recorded segment. Called from the recorder's capture thread. */
     fun add(samples: FloatArray) {
@@ -292,8 +308,7 @@ class TakeDecoder(ctx: Context, val language: Catalogue.Model? = null, private v
                 .onSuccess { text ->
                     segmentsDecoded++
                     if (text.isEmpty() || cancelled) return@onSuccess
-                    keep(text)
-                    if (onText != null) onText.invoke(text) else held.append(join(held, text))
+                    handOver(text)
                 }
                 .onFailure { failure = it }
         } }
@@ -313,11 +328,13 @@ class TakeDecoder(ctx: Context, val language: Catalogue.Model? = null, private v
                 failure?.let { throw it }
                 val tailText = if (streamModel != null) streamPiece(tail, base, last = true)
                     else if (tail.size >= minTail) piece(tail, last = true)
-                    else if (stopHeld) { stopHeld = false; OutputStyle.apply(".", allCaps) } else ""
+                    else if (stopHeld) { stopHeld = false; "." } else ""
                 // Only the last piece can end in "." (every earlier one held its stop back).
                 val last = if (dropFinalStop) withoutFinalStop(tailText) else tailText
                 if (last.isNotEmpty()) keep(last)
-                held.toString() + join(held, last)
+                val rest = OutputStyle.apply(held.toString() + join(held, last), allCaps)
+                if (rest.isNotEmpty()) synchronized(all) { out.append(join(out, rest)) }
+                rest
             }
             waitMs = SystemClock.elapsedRealtime() - stopped
             if (!cancelled) done(result)

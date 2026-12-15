@@ -47,6 +47,23 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
+        <!-- A chip (B-113, Daniel 2026-12-15): ALL CAPS for one take, then off by itself
+             (VoiceImeService.toggleCaps). The always-on setting stays on the Dictation screen. -->
+        <TextView
+            android:id="@+id/caps"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:layout_marginEnd="4dp"
+            android:background="@drawable/key_bg"
+            android:gravity="center"
+            android:maxLines="1"
+            android:minWidth="32dp"
+            android:paddingHorizontal="10dp"
+            android:text="@string/ime_caps"
+            android:textColor="@color/ime_text"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
         <!-- "No ." chip (B-105, Daniel 2026-11-13): quick toggle for "No full stop at the end", in the
              header so the keyboard keeps its height (B-96). Lit while on, dimmed while off
              (VoiceImeService.showNoStop); it applies to the take in progress too. -->
