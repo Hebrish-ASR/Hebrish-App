@@ -4,7 +4,7 @@ platform: shared
 environment: Sabich (Rolling) v2.6 to v6.51, sherpa-onnx offline transducer
 component: desktop/hebrish/engine.py, android/core/.../Transcriber.kt
 affected: "desktop <= 1.055, android <= 1.042"
-fixed_in: "unreleased (next desktop and Android releases)"
+fixed_in: "desktop 1.056, android 1.043"
 status: fixed
 ---
 
