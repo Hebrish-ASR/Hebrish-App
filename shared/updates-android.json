@@ -2,9 +2,19 @@
   "_comment": "Baked by scripts/bake_updates.py from hebrish.app/changelog; do not edit by hand. Shown offline in the apps' What's new (Android Updates screen, desktop About tab).",
   "schema": 1,
   "platform": "android",
-  "built": "2026-12-15",
+  "built": "2026-12-20",
   "source": "https://hebrish.app/changelog",
   "entries": [
+    {
+      "date": "2026-12-20",
+      "tag": "Apps: Android 1.043, Desktop 1.056",
+      "title": "The space before a dollar amount is back",
+      "summary": "Fixed: amounts were often joined to the word before them, as in \"let's say$400\" or \"$100,$150\". They now come out as \"let's say $400\" and \"$100, $150\".",
+      "platforms": [
+        "android",
+        "desktop"
+      ]
+    },
     {
       "date": "2026-12-15",
       "tag": "Android 1.042",
@@ -173,15 +183,6 @@
       "tag": "Android 1.018",
       "title": "USB microphones, and your mics in your order",
       "summary": "Mic order: Controls now has a list of mic types: USB, Bluetooth, wired and phone. Drag them into the order you want, and each take uses the highest one connected.",
-      "platforms": [
-        "android"
-      ]
-    },
-    {
-      "date": "2026-11-05",
-      "tag": "Android 1.017",
-      "title": "A noise filter, and one Sabich",
-      "summary": "Noise filter: room noise no longer turns into stray words as often. A piece of audio that is only background is now skipped.",
       "platforms": [
         "android"
       ]

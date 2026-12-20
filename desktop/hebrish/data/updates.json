@@ -2,9 +2,19 @@
   "_comment": "Baked by scripts/bake_updates.py from hebrish.app/changelog; do not edit by hand. Shown offline in the apps' What's new (Android Updates screen, desktop About tab).",
   "schema": 1,
   "platform": "desktop",
-  "built": "2026-12-15",
+  "built": "2026-12-20",
   "source": "https://hebrish.app/changelog",
   "entries": [
+    {
+      "date": "2026-12-20",
+      "tag": "Apps: Android 1.043, Desktop 1.056",
+      "title": "The space before a dollar amount is back",
+      "summary": "Fixed: amounts were often joined to the word before them, as in \"let's say$400\" or \"$100,$150\". They now come out as \"let's say $400\" and \"$100, $150\".",
+      "platforms": [
+        "android",
+        "desktop"
+      ]
+    },
     {
       "date": "2026-12-06",
       "tag": "Desktop 1.055",
@@ -174,16 +184,6 @@
       "summary": "A new Hebrew model writes in Hebrew letters. With it downloaded, Voice Typing uses it when your keyboard layout is Hebrew; English stays on your main model.",
       "platforms": [
         "desktop"
-      ]
-    },
-    {
-      "date": "2026-11-16",
-      "tag": "Models",
-      "title": "Meorav-Multi-Voice: voice names and avatars, a proof-of-concept label, and how it was trained",
-      "summary": "The five voices of Meorav-Multi-Voice have names and illustrated avatars: Josh (American male, the same designed voice as Meorav v3.0), Rivka (American female), Nigel (British male), Fiona (British female) and Bazza (Australian male).",
-      "platforms": [
-        "models",
-        "site"
       ]
     }
   ]
