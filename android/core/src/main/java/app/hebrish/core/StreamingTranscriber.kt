@@ -105,7 +105,7 @@ open class OnlineSlot(private val label: String) {
                 stream.acceptWaveform(FloatArray((Transcriber.SAMPLE_RATE * StreamingTranscriber.PAD_SECONDS).toInt()), Transcriber.SAMPLE_RATE)
                 stream.inputFinished()
                 while (rec.isReady(stream)) rec.decode(stream)
-                return Transcriber.dropUnk(rec.getResult(stream).text).trim()
+                return Transcriber.modelText(rec.getResult(stream).text).trim()
             } finally {
                 stream.release()
                 lastUse = SystemClock.elapsedRealtime()
@@ -139,7 +139,7 @@ open class OnlineSlot(private val label: String) {
             }
             while (rec.isReady(stream)) rec.decode(stream)
             lastUse = SystemClock.elapsedRealtime()
-            Transcriber.dropUnk(rec.getResult(stream).text).trimStart()
+            Transcriber.modelText(rec.getResult(stream).text).trimStart()
         }
 
         fun close() = synchronized(lock) {

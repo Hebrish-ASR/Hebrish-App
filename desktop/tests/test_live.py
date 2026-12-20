@@ -450,6 +450,22 @@ def test_unk_never_reaches_the_text():
     assert drop_unk("no marks here") == "no marks here"
 
 
+def test_space_before_a_currency_sign():
+    # 27 amounts in Daniel's history were glued to the word before (2026-11-02 to 12-20).
+    from hebrish.engine import model_text
+    assert model_text("so let's say$400 it does") == "so let's say $400 it does"
+    assert model_text("It's like a$3 headset") == "It's like a $3 headset"
+    assert model_text("for like$100,$150.") == "for like $100, $150."
+    assert model_text("The ANC for€50") == "The ANC for €50"
+    for same in ("$5 is", "up to $200", "US$5 and CA$812", "($40)", "$30-$40", "costs 10$"):
+        assert model_text(same) == same
+    whole, sent = "up to$200, or$5", ""
+    for n in range(len(whole) + 1):             # streaming: the text only ever appends
+        now = model_text(whole[:n])
+        assert now.startswith(sent)
+        sent = now
+
+
 def test_beep_styles_are_well_formed():
     from hebrish.audio import BEEP_STYLE_NAMES, BEEP_STYLES, _pip
     import numpy as np

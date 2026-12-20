@@ -228,8 +228,8 @@ object Transcriber {
         val times = r.timestamps
         val k = seamSplit(tokens, times, at)
         // Tokens carry their own leading spaces (as on desktop): join, then trim.
-        val heard = dropUnk(tokens.copyOfRange(0, k).joinToString("")).trim()
-        val text = dropUnk(tokens.copyOfRange(k, tokens.size).joinToString("")).trim()
+        val heard = modelText(tokens.copyOfRange(0, k).joinToString("")).trim()
+        val text = modelText(tokens.copyOfRange(k, tokens.size).joinToString("")).trim()
         return text to if (heard.isEmpty()) null else heard.last() in ".?!"
     }
 
@@ -259,7 +259,7 @@ object Transcriber {
     fun trailingQuietSeconds(samples: FloatArray): Float? =
         speechFrames(samples)?.let { (samples.size - (it.last + 1) * (SAMPLE_RATE / 50)) / SAMPLE_RATE.toFloat() }
 
-    private fun decode(rec: OfflineRecognizer, audio: FloatArray): String = dropUnk(result(rec, audio).text).trim()
+    private fun decode(rec: OfflineRecognizer, audio: FloatArray): String = modelText(result(rec, audio).text).trim()
 
     private val UNK = Regex(" *<unk> *")
 
@@ -269,6 +269,21 @@ object Transcriber {
      * quote). A space takes its place. Desktop twin: `engine.drop_unk` (2026-10-25).
      */
     fun dropUnk(text: String): String = if ("<unk>" in text) text.replace(UNK, " ") else text
+
+    private val CURRENCY = Regex("(\\p{L}+|[,.;:!?])([$€£₪])")
+    private val CURRENCY_PREFIXES = setOf("US", "CA", "AU", "NZ", "HK", "SG")
+
+    /**
+     * A space before a currency sign that follows a word or mark ("say$400"): the vocabulary has no
+     * piece for space plus sign, and the model sometimes skips the separate space token. Desktop
+     * twin: `engine.space_currency` (docs/debug-log/2026-12-20-no-space-before-dollar.md).
+     */
+    fun spaceCurrency(text: String): String = CURRENCY.replace(text) { m ->
+        if (m.groupValues[1] in CURRENCY_PREFIXES) m.value else m.groupValues[1] + " " + m.groupValues[2]
+    }
+
+    /** The model's raw text, repaired: every decode path goes through here. */
+    fun modelText(text: String): String = spaceCurrency(dropUnk(text))
 
     private fun result(rec: OfflineRecognizer, audio: FloatArray): com.k2fsa.sherpa.onnx.OfflineRecognizerResult {
         val stream = rec.createStream()

@@ -51,6 +51,23 @@ def drop_unk(text: str) -> str:
     return UNK.sub(" ", text) if "<unk>" in text else text
 
 
+CURRENCY = re.compile(r"([^\W\d_]+|[,.;:!?])([$€£₪])")
+CURRENCY_PREFIXES = {"US", "CA", "AU", "NZ", "HK", "SG"}      # US$5 is one word
+
+
+def space_currency(text: str) -> str:
+    """A space before a currency sign that follows a word or mark: "say$400" -> "say $400". The BPE
+    vocabulary has "$" but no "▁$", so the space is a token of its own, which the model sometimes
+    skips. Doesn't look past the sign, so a streaming result still only appends.
+    docs/debug-log/2026-12-20-no-space-before-dollar.md. Android twin: `Transcriber.spaceCurrency`."""
+    return CURRENCY.sub(lambda m: m[0] if m[1] in CURRENCY_PREFIXES else f"{m[1]} {m[2]}", text)
+
+
+def model_text(text: str) -> str:
+    """The model's raw text, repaired: every decode path goes through here."""
+    return space_currency(drop_unk(text))
+
+
 def normalize(x: np.ndarray, target_dbfs=-20.0, max_gain=10.0) -> np.ndarray:
     rms = float(np.sqrt(np.mean(x ** 2))) if len(x) else 0.0
     if rms < 1e-5:
@@ -488,7 +505,7 @@ class LiveStream:
                 self._s.input_finished()
             while eng._rec.is_ready(self._s):
                 eng._rec.decode_stream(self._s)
-            text = drop_unk(eng._rec.get_result(self._s)).lstrip()
+            text = model_text(eng._rec.get_result(self._s)).lstrip()
             self.decode_s += time.monotonic() - t0
         self.audio_s += len(samples) / SAMPLE_RATE
         return text
@@ -616,9 +633,9 @@ class Engine:
             s.input_finished()
             while self._rec.is_ready(s):
                 self._rec.decode_stream(s)
-            return drop_unk(self._rec.get_result(s)).strip(), len(self._rec.get_result_all(s).tokens)
+            return model_text(self._rec.get_result(s)).strip(), len(self._rec.get_result_all(s).tokens)
         self._rec.decode_stream(s)
-        return drop_unk(s.result.text).strip(), len(s.result.tokens)
+        return model_text(s.result.text).strip(), len(s.result.tokens)
 
     def _decode_retry(self, x: np.ndarray, pad: np.ndarray, depth: int = 0):
         """_decode_piece, but a piece with speech that comes back empty is decoded again as two
@@ -687,7 +704,7 @@ class Engine:
             tokens, times = list(s.result.tokens), list(s.result.timestamps)
             took = time.monotonic() - t0
         k = seam_split(tokens, times, at)
-        before, text = "".join(tokens[:k]).strip(), "".join(tokens[k:]).strip()
+        before, text = model_text("".join(tokens[:k])).strip(), model_text("".join(tokens[k:])).strip()
         if record:
             self.stats.append({"at": time.time(), "audio_s": len(samples) / SAMPLE_RATE,
                                "context_s": at, "decode_s": took, "tokens": len(tokens) - k,
