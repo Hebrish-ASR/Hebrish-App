@@ -1,6 +1,4 @@
-**1.042: ALL CAPS for a single take.**
+**1.043: the space before a dollar amount is back.**
 
-- New: an **A** button in the top row of the voice keyboard. Tap it and that take is typed in capitals, then it switches itself off. You can tap it before you speak or during the take; it counts for everything not typed yet.
-- The ALL CAPS setting (Voice Typing screen) is still there for capitals all the time. With it on, the button turns capitals off for one take.
-- While recording, the keyboard's status now shows only the time, to save space.
+- Fixed: amounts were often joined to the word before them, as in "let's say$400" or "$100,$150". They now come out as "let's say $400" and "$100, $150". The same goes for €, £ and ₪.
 - Not yet tested on a device. arm64-v8a only. Android 9+. Downloads: [hebrish.app/download](https://hebrish.app/download).

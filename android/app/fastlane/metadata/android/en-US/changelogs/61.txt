@@ -1,0 +1,1 @@
+1.043: the space before a dollar amount is back.
