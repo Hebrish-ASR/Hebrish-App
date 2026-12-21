@@ -27,6 +27,7 @@ model it is identified as "S1-mini" by "Superwhisper", exact capitalisation (the
 No Qt import: ui/transcribe.py runs `clean()` on a worker thread.
 """
 
+import contextlib
 import json
 import os
 import re
@@ -47,6 +48,7 @@ from . import model_store
 DEFAULT_ID = "s1-mini"           # the catalogue's `default: true` entry decides; this is for tests/docs
 LEGACY_ID = "s1-asr-cleanup"     # 1.013's only model; its runtime folder is adopted (`_adopt`)
 LEGACY_RUNTIME = "runtime"
+RUNTIME_FILES = "files.json"     # in the runtime folder: {file: size}, what `_missing` checks
 RUNTIME_ROOT = "llama.cpp"       # <models>/llama.cpp/<build>/, shared by every clean-up model
 SERVER = "llama-server.exe" if sys.platform == "win32" else "llama-server"
 
@@ -64,6 +66,12 @@ MAX_INPUT_TOKENS = 900       # the model card: keep inputs under about 1,000 tok
 CTX = 4096                   # system ~60 + input <= 900 (a lone long sentence may exceed it) + output
 IDLE_S = 600                 # stop llama-server after 10 minutes without a request
 START_TIMEOUT_S = 90         # loading the 650 MB model from a cold disk
+REPAIR_TIMEOUT_S = 120       # fetching the 23 MB runtime again; an unfinished download resumes next time
+# llama-server's exit code when the system couldn't load one of its libraries: Windows
+# STATUS_DLL_NOT_FOUND, _ENTRYPOINT_NOT_FOUND, _INVALID_IMAGE_FORMAT; 127 from Linux's ld.so.
+LIB_EXITS = {0xC0000135, 0xC0000139, 0xC000007B} if sys.platform == "win32" else {127}
+GONE = ("files of the clean-up runtime are missing again after a repair; "
+        "an antivirus may be removing them")
 
 
 def render_prompt(transcript: str) -> str:
@@ -277,7 +285,7 @@ def label(e: dict) -> str:
 # -- on disk and download -------------------------------------------------------------------
 # <models>/<id>/<version>/             the GGUF, manifest.json written last
 # <models>/llama.cpp/<build>/          llama-server and its libraries, shared by every model;
-#                                      .complete written last
+#                                      files.json (name: size, since 1.057), .complete written last
 # 1.013 kept the runtime in <models>/s1-asr-cleanup/runtime/<build>/; it is moved (`_adopt`).
 
 def root(aid: str) -> Path:
@@ -313,13 +321,33 @@ def _adopt(build: str):
         pass                              # still works: download() fetches the runtime again
 
 
+def _missing(rt: Path) -> list[str]:
+    """Runtime files that are gone or have the wrong size, by files.json; a runtime unpacked before
+    1.057 has none, so only the server itself is checked (a library it lacks shows in the exit code:
+    Server.start)."""
+    try:
+        want = json.loads((rt / RUNTIME_FILES).read_text())
+    except (OSError, ValueError):
+        want = {}
+    bad = [n for n, size in want.items() if _size(rt / n) != size]
+    return bad if want else ([] if (rt / SERVER).is_file() else [SERVER])
+
+
+def _size(p: Path) -> int:
+    try:
+        return p.stat().st_size
+    except OSError:
+        return -1
+
+
 def _runtime_ok(rt: Path) -> bool:
-    return (rt / ".complete").is_file() and (rt / SERVER).is_file()
+    return (rt / ".complete").is_file() and not _missing(rt)
 
 
 def installed(aid: str) -> tuple[Path, Path] | None:
     """(the GGUF file, the llama-server binary) when the offered model `aid` and the runtime are
-    both complete, else None."""
+    both downloaded, else None. A runtime that has lost files since still counts: Server.start
+    fetches them again."""
     try:
         e = entry(aid)
     except (RuntimeError, OSError, ValueError):
@@ -330,7 +358,7 @@ def installed(aid: str) -> tuple[Path, Path] | None:
         return None
     _adopt(e["runtime"]["build"])
     rt = _runtime_dir(e)
-    return (gguf, rt / SERVER) if _runtime_ok(rt) else None
+    return (gguf, rt / SERVER) if (rt / ".complete").is_file() else None
 
 
 def model_files(e: dict) -> dict:
@@ -384,6 +412,62 @@ def _extract(archive: Path, dest: Path):
 
 
 _runtime_lock = threading.Lock()       # two models downloading at once fetch the runtime once
+_repaired: set[str] = set()            # runtime builds repaired since the app started
+
+
+def _fetch_runtime(e: dict, on_progress=None, cancel: threading.Event | None = None):
+    """Download the llama.cpp build of `e` and put its files in the runtime folder; the caller holds
+    _runtime_lock. In a folder already complete only missing or damaged files are replaced, since
+    Windows won't overwrite a library another llama-server is using."""
+    info, rt = e["runtime"][model_store.PLATFORM], _runtime_dir(e)
+    archive = info["url"].rsplit("/", 1)[-1]
+    stage = runtime_root() / ".download"
+    model_store.fetch_files(stage, {archive: {"size": info["size"], "sha256": info["sha256"]}},
+                            lambda _n: info["url"], on_progress, cancel)
+    new = stage / "files"
+    shutil.rmtree(new, ignore_errors=True)
+    new.mkdir()
+    _extract(stage / archive, new)
+    sizes = {p.name: p.stat().st_size for p in sorted(new.iterdir())}
+    if not (rt / ".complete").is_file():
+        shutil.rmtree(rt, ignore_errors=True)
+    rt.mkdir(parents=True, exist_ok=True)
+    for name, size in sizes.items():
+        if _size(rt / name) != size:
+            os.replace(new / name, rt / name)
+    (rt / RUNTIME_FILES).write_text(json.dumps(sizes, indent=2))
+    (rt / ".complete").write_text(e["runtime"]["build"] + "\n")
+    shutil.rmtree(stage, ignore_errors=True)
+
+
+def _repair(e: dict, cancel: threading.Event):
+    """Fetch the runtime of `e` again after files of it went missing (2026-12-16: a Windows user's
+    llama-server-impl.dll). Once per build and app run, so something that keeps deleting the files
+    doesn't cause a download per transcript. Offline it gives up at the first failed request."""
+    build = e["runtime"]["build"]
+    with _runtime_lock:
+        if build in _repaired:               # by another add-on's server, or it didn't last
+            if _missing(_runtime_dir(e)):
+                raise RuntimeError(GONE)
+            return
+
+        def progress(_done, _total, name):
+            if name.startswith(model_store.RETRYING):
+                cancel.set()
+        timer = threading.Timer(REPAIR_TIMEOUT_S, cancel.set)
+        timer.daemon = True
+        timer.start()
+        try:
+            _fetch_runtime(e, progress, cancel)
+        except Exception as ex:
+            why = "the download didn't finish" if isinstance(ex, model_store.Cancelled) else str(ex)
+            raise RuntimeError(f"files of the clean-up runtime are missing and could not be "
+                               f"downloaded again: {why}") from ex
+        finally:
+            timer.cancel()
+        _repaired.add(build)
+        if _missing(_runtime_dir(e)):
+            raise RuntimeError(GONE)
 
 
 def download(aid: str, on_progress=None, cancel: threading.Event | None = None) -> Path:
@@ -403,15 +487,7 @@ def download(aid: str, on_progress=None, cancel: threading.Event | None = None) 
 
     with _runtime_lock:
         if not _runtime_ok(rt):
-            archive = rt_info["url"].rsplit("/", 1)[-1]
-            stage = runtime_root() / ".download"
-            model_store.fetch_files(stage, {archive: {"size": rt_info["size"], "sha256": rt_info["sha256"]}},
-                                    lambda _n: rt_info["url"], prog(0), cancel)
-            shutil.rmtree(rt, ignore_errors=True)
-            rt.mkdir(parents=True)
-            _extract(stage / archive, rt)
-            (rt / ".complete").write_text(e["runtime"]["build"] + "\n")
-            shutil.rmtree(stage, ignore_errors=True)
+            _fetch_runtime(e, prog(0), cancel)
     url = f"{model_store.HF}/{e['repo']}/resolve/{e['revision']}/"
     model_store.fetch_files(folder, files, lambda n: url + n, prog(rt_size), cancel)
     (folder / "manifest.json").write_text(json.dumps(
@@ -447,10 +523,29 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
-class Server:
-    """One llama-server process for the installed model, started on first use."""
+@contextlib.contextmanager
+def _no_error_box():
+    """Windows: a child started inside inherits "no system error boxes", so a llama-server that
+    can't load a library exits at once with a code instead of waiting behind "The code execution
+    cannot proceed because ... was not found". CREATE_NO_WINDOW doesn't cover that box."""
+    if sys.platform != "win32":
+        yield
+        return
+    import ctypes
+    k32 = ctypes.windll.kernel32
+    old = k32.SetErrorMode(0x0001 | 0x0002)      # SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX
+    k32.SetErrorMode(old | 0x0001 | 0x0002)
+    try:
+        yield
+    finally:
+        k32.SetErrorMode(old)
 
-    def __init__(self, gguf: Path, binary: Path, threads: int = 0, ctx: int = 0):
+
+class Server:
+    """One llama-server process for the installed model, started on first use. With `entry` (the
+    catalogue entry), a runtime that has lost files is downloaded again before or during start."""
+
+    def __init__(self, gguf: Path, binary: Path, threads: int = 0, ctx: int = 0, entry: dict | None = None):
         self.gguf, self.binary = Path(gguf), Path(binary)
         self.ctx = ctx or CTX          # the catalogue entry's `ctx` (transforms: 8192), else CTX
         self.threads = threads or max(1, (os.cpu_count() or 2) // 2)
@@ -458,6 +553,8 @@ class Server:
         self.port = 0
         self.used = time.monotonic()
         self._lock = threading.RLock()
+        self.entry = entry
+        self._cancel = threading.Event()       # stop() ends a repair download
 
     def _url(self, path: str) -> str:
         return f"http://127.0.0.1:{self.port}{path}"
@@ -472,28 +569,43 @@ class Server:
         with self._lock:
             if self.proc is not None and self.proc.poll() is None:
                 return
-            self.port = _free_port()
-            cmd = [str(self.binary), "-m", str(self.gguf), "--host", "127.0.0.1", "--port", str(self.port),
-                   "-c", str(self.ctx), "-np", "1", "-t", str(self.threads), "--no-webui", "--jinja"]
-            kw = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
+            self._cancel.clear()
+            if self.entry and _missing(self.binary.parent):
+                _repair(self.entry, self._cancel)
+            code = self._launch()
+            if code in LIB_EXITS and self.entry:
+                _repair(self.entry, self._cancel)
+                code = self._launch()
+            if code is not None:
+                raise RuntimeError(f"the clean-up runtime exited while starting (code {code:#x})")
+
+    def _launch(self) -> int | None:
+        """Start the process and wait until it answers: None when ready, else its exit code."""
+        self.port = _free_port()
+        cmd = [str(self.binary), "-m", str(self.gguf), "--host", "127.0.0.1", "--port", str(self.port),
+               "-c", str(self.ctx), "-np", "1", "-t", str(self.threads), "--no-webui", "--jinja"]
+        kw = {"creationflags": subprocess.CREATE_NO_WINDOW} if sys.platform == "win32" else {}
+        with _no_error_box():
             self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                          stderr=subprocess.DEVNULL, cwd=str(self.binary.parent), **kw)
-            end = time.monotonic() + START_TIMEOUT_S
-            while time.monotonic() < end:
-                if self.proc.poll() is not None:
-                    self.proc = None
-                    raise RuntimeError("the clean-up runtime exited while starting")
-                try:
-                    with urllib.request.urlopen(self._url("/health"), timeout=2) as r:
-                        if r.status == 200:
-                            return
-                except OSError:
-                    pass
-                time.sleep(0.25)
-            self.stop()
-            raise TimeoutError("the clean-up model took too long to load")
+        end = time.monotonic() + START_TIMEOUT_S
+        while time.monotonic() < end:
+            code = self.proc.poll()
+            if code is not None:
+                self.proc = None
+                return code
+            try:
+                with urllib.request.urlopen(self._url("/health"), timeout=2) as r:
+                    if r.status == 200:
+                        return None
+            except OSError:
+                pass
+            time.sleep(0.25)
+        self.stop()
+        raise TimeoutError("the clean-up model took too long to load")
 
     def stop(self):
+        self._cancel.set()
         with self._lock:
             p, self.proc = self.proc, None
         if p is not None and p.poll() is None:
@@ -561,7 +673,7 @@ def server(aid: str) -> Server:
         if s is None or (s.gguf, s.binary) != tuple(Path(p) for p in have):
             if s is not None:
                 s.stop()
-            s = _servers[aid] = Server(*have, ctx=int(entry(aid).get("ctx") or 0))
+            s = _servers[aid] = Server(*have, ctx=int(entry(aid).get("ctx") or 0), entry=entry(aid))
         if _reaper is None or not _reaper.is_alive():
             _reaper = threading.Thread(target=_reap, daemon=True, name="cleanup-idle")
             _reaper.start()

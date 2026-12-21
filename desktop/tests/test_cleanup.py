@@ -10,6 +10,7 @@ import importlib.util
 import io
 import json
 import os
+import sys
 import tarfile
 import threading
 import time
@@ -311,7 +312,8 @@ def test_download_installs_runtime_and_model(fake_fetch):
     assert gguf.parent == model_store.ROOT / C.LEGACY_ID / e["version"]
     rt = server.parent
     assert rt == model_store.ROOT / C.RUNTIME_ROOT / e["runtime"]["build"], "the shared runtime folder"
-    assert sorted(p.name for p in rt.iterdir()) == [".complete", "libllama.so.0", "libllama.so.0.8.0", "llama-server"]
+    assert sorted(p.name for p in rt.iterdir()) == [
+        ".complete", "files.json", "libllama.so.0", "libllama.so.0.8.0", "llama-server"]
     assert (rt / "libllama.so.0").read_bytes() == b"lib"
     if os.name != "nt":
         assert os.access(server, os.X_OK)
@@ -526,6 +528,117 @@ def test_server_command_line(tmp_path, monkeypatch):
     assert cmd[cmd.index("-np") + 1] == "1" and cmd[cmd.index("-t") + 1] == "3"
     assert cmd[cmd.index("-c") + 1] == str(C.CTX)
     assert s.proc is None
+
+
+# -- a runtime that lost files after the download (2026-12-16: llama-server-impl.dll, Windows) --
+
+@pytest.fixture
+def damaged(fake_fetch, monkeypatch):
+    """An installed model; `launch(codes)` gives a Server whose launches return those exit codes."""
+    monkeypatch.setattr(C, "_repaired", set())
+    monkeypatch.setattr(C, "_servers", {})
+    C.download(C.DEFAULT_ID)
+    fake_fetch[1].clear()
+
+    def launch(*codes):
+        s, left = C.server(C.DEFAULT_ID), list(codes)
+        monkeypatch.setattr(s, "_launch", lambda: left.pop(0))
+        return s, left
+    return fake_fetch[1], C.installed(C.DEFAULT_ID)[1].parent, launch
+
+
+@pytest.mark.parametrize("name", ["libllama.so.0.8.0", "llama-server"])
+def test_a_missing_file_is_fetched_again_before_the_start(damaged, name):
+    fetched, rt, launch = damaged
+    (rt / name).unlink()
+    assert C.installed(C.DEFAULT_ID) is not None, "still offered: the start repairs it"
+    s, left = launch(None)
+    s.start()
+    assert [n for n, _u, _i in fetched] == [STOCK["runtime"]["linux"]["url"].rsplit("/", 1)[-1]]
+    assert (rt / name).is_file() and not C._missing(rt) and not left
+    assert (rt / "libllama.so.0").read_bytes() == b"lib"
+
+
+def test_a_truncated_file_counts_as_missing(damaged):
+    _fetched, rt, _launch = damaged
+    (rt / "libllama.so.0.8.0").write_bytes(b"")
+    assert "libllama.so.0.8.0" in C._missing(rt) and not C._runtime_ok(rt)
+
+
+def test_an_older_install_is_repaired_from_the_exit_code(damaged):
+    """Before 1.057 there was no files.json: the loader's exit code tells."""
+    fetched, rt, launch = damaged
+    (rt / C.RUNTIME_FILES).unlink()
+    (rt / "libllama.so.0.8.0").unlink()
+    assert not C._missing(rt)
+    s, left = launch(next(iter(C.LIB_EXITS)), None)
+    s.start()
+    assert len(fetched) == 1 and not left and (rt / "libllama.so.0.8.0").is_file()
+    assert (rt / C.RUNTIME_FILES).is_file()
+
+
+def test_other_exits_are_not_repaired(damaged):
+    fetched, _rt, launch = damaged
+    with pytest.raises(RuntimeError, match="exited"):
+        launch(1)[0].start()
+    assert not fetched
+
+
+def test_repaired_once_per_run(damaged):
+    fetched, rt, launch = damaged
+    (rt / "llama-server").unlink()
+    launch(None)[0].start()
+    (rt / "llama-server").unlink()
+    r = C.run("so um hi", aid=C.DEFAULT_ID)
+    assert r.text == "so um hi" and "antivirus" in r.error and len(fetched) == 1
+
+
+def test_offline_repair_gives_up_at_the_first_retry(damaged, monkeypatch):
+    _fetched, rt, _launch = damaged
+    (rt / "llama-server").unlink()
+
+    def offline(dest, files, url_for, on_progress=None, cancel=None):
+        on_progress(0, 1, f"{model_store.RETRYING} 1 in 2 s: no network")
+        assert cancel.is_set()
+        raise model_store.Cancelled()
+    monkeypatch.setattr(model_store, "fetch_files", offline)
+    r = C.run("so um hi", aid=C.DEFAULT_ID)
+    assert r.text == "so um hi" and "could not be downloaded" in r.error
+    assert not C._repaired, "tried again next time"
+
+
+@pytest.mark.skipif(sys.platform != "win32" or not os.environ.get("CI"), reason="Windows CI: 23 MB download")
+def test_real_windows_runtime_without_a_dll(tmp_path, monkeypatch, capsys):
+    """The real b-build with llama-server-impl.dll deleted: it exits at once with the loader's code
+    (no error box holding it), and the repair brings the DLL back."""
+    import ctypes
+    ctypes.windll.kernel32.SetErrorMode(0)           # what a desktop app has: boxes allowed
+    monkeypatch.setattr(model_store, "ROOT", tmp_path / "models")
+    monkeypatch.setattr(C, "_repaired", set())
+    e = STOCK
+    with C._runtime_lock:
+        C._fetch_runtime(e)
+    rt = C._runtime_dir(e)
+    dll = rt / "llama-server-impl.dll"
+    assert dll.is_file() and not C._missing(rt)
+    gguf = tmp_path / "bad.gguf"
+    gguf.write_bytes(b"not a model")
+    dll.unlink()
+    p = C.subprocess.Popen([str(rt / C.SERVER), "--version"], cwd=rt)     # the old way, for the log
+    try:
+        old = f"exited {p.wait(10):#x}"
+    except C.subprocess.TimeoutExpired:
+        old = "still held after 10 s"
+        p.kill()
+    t0 = time.monotonic()
+    code = C.Server(gguf, rt / C.SERVER)._launch()
+    with capsys.disabled():
+        print(f"\nDLL missing, plain Popen: {old}; _launch: {code:#x} in {time.monotonic() - t0:.1f} s")
+    assert code == 0xC0000135 and time.monotonic() - t0 < 20
+    (rt / C.RUNTIME_FILES).unlink()                  # as an install from before 1.057
+    with pytest.raises(RuntimeError, match="exited") as err:      # now it runs, and refuses the fake model
+        C.Server(gguf, rt / C.SERVER, entry=e).start()
+    assert dll.is_file() and not C._missing(rt) and "0xc0000135" not in str(err.value)
 
 
 def test_importing_the_app_needs_no_runtime():

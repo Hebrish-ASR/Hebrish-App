@@ -1573,6 +1573,14 @@ ASR-Post-Processor-Model repo (`training/s1mini_lora.py`, `docs/fine-tuning.md`)
   It is stopped after 10 minutes without a request (`IDLE_S`, the `cleanup-idle` thread), on a
   timed-out request, on Delete, and in `Controller.quit`. Requests: `/tokenize` for token counts,
   `/completion` with the raw prompt, `temperature 0`, `top_k 1`, `stop ["<|im_end|>"]`.
+- **Repair (1.057, 2026-12-21):** the runtime can lose files after it was unpacked (a Windows user's
+  `llama-server-impl.dll`; `docs/debug-log/2026-12-21-llama-server-dll-missing.md`). `files.json` in the
+  runtime folder lists every file and size; `Server.start` checks it and, when something is missing,
+  fetches the pinned archive again and puts back only what is gone. Installs from before 1.057 have no
+  list: there the loader's exit code (`LIB_EXITS`) triggers the same repair. Once per build and app run,
+  120 s at most, and offline it gives up at once; the transcript then stays as transcribed. On Windows
+  the process is started under `SetErrorMode`, so a missing DLL is an exit code, not a system box.
+  `installed()` no longer requires the server file, so a damaged runtime is repaired, not hidden.
 - **Prompt:** `render_prompt()` is byte-identical to `s1mini_lora.render_prompt(text, "1,2")`
   (`tests/test_cleanup.py` checks it against the training script when that repo is checked out
   beside this one): S1-mini's system prompt verbatim, `[Styling: semi-formal] [Structure: prose]
